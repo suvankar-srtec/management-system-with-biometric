@@ -55,3 +55,9 @@ test('company admin link is explicitly limited to the device owner and its branc
  const response=await biometricAdminApi(post({action:'map',deviceId:4,pin:'OWNER',personId:8,kind:'staff'}),{id:8,role:'admin'},sql);
  assert.equal(response.status,200);assert.equal((await response.json()).saved,true);
 });
+
+test('company-specific embedded setup rejects foreign and malformed company selectors',async()=>{
+ const sql=()=>{throw Error('Must not query');};
+ assert.equal((await biometricAdminApi(new Request('https://app.example/api/biometric-admin?adminId=99'),{id:8,role:'admin'},sql)).status,403);
+ assert.equal((await biometricAdminApi(new Request('https://app.example/api/biometric-admin?adminId=bad'),{id:8,role:'superadmin'},sql)).status,400);
+});

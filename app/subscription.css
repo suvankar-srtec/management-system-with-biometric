@@ -20,3 +20,16 @@ body .admin-creation-wizard>form>.subscription-tabs{margin-bottom:12px}
 body .admin-creation-wizard .admin-creation-panel{flex:1 1 auto;min-height:0;overflow:auto;padding:2px}
 body .admin-creation-wizard>form>footer{margin-top:12px;padding-top:12px;border-top:1px solid #dce5ef}
 @media(max-width:700px){body .admin-creation-wizard>form{max-height:calc(100dvh - 66px)}}
+
+.user-editor .admin-settings-panel{padding:22px 28px;min-height:0;overflow-y:auto;box-sizing:border-box}
+.user-editor .admin-settings-panel>section{width:100%;min-width:0}
+body .admin-creation-wizard .subscription-tabs button,body .user-editor .edit-subscription-tabs button{background:#edf3fc!important;color:#3a577c!important;border:1px solid #dce6f4;box-shadow:none}
+body .admin-creation-wizard .subscription-tabs button[aria-selected=true],body .user-editor .edit-subscription-tabs button[aria-pressed=true]{background:#155cb7!important;color:#fff!important;border-color:#155cb7}
+body .admin-creation-wizard .subscription-tabs button:disabled{opacity:.5}
+.biometric-connection-dialog{width:min(520px,calc(100vw - 32px));padding:26px}
+.biometric-connection-dialog h2{margin:0 0 16px;font-size:23px}
+.biometric-connection-dialog p{line-height:1.7;font-size:14px;color:#53657c}
+.biometric-connection-dialog code{overflow-wrap:anywhere}
+.biometric-connection-dialog .actions{margin-top:22px;flex-wrap:wrap}
+@media(max-width:600px){.user-editor .admin-settings-panel{padding:20px}.edit-subscription-tabs{padding:12px 20px 0}.subscription-tabs button{min-height:42px}.biometric-connection-dialog{padding:20px}}
+@media(max-width:700px){.admin-creation-wizard .subscription-tabs,.user-editor .edit-subscription-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.admin-creation-wizard .subscription-tabs button,.user-editor .edit-subscription-tabs button{white-space:normal;text-align:center;font-size:12px;padding:8px 6px;min-width:0}}

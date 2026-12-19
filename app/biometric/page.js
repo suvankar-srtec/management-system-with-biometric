@@ -5,11 +5,12 @@ import styles from './setup.module.css';
 export default function BiometricSetup(){
  const [data,setData]=useState(null),[device,setDevice]=useState(''),[gym,setGym]=useState(''),[search,setSearch]=useState('');
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[config,setConfig]=useState(null);
+ useEffect(()=>{const params=new URLSearchParams(window.location.search),adminId=params.get('adminId');if(adminId&&/^\d+$/.test(adminId))setGym(adminId);},[]);
  async function load(){
-  try{const response=await fetch('/api/biometric-admin?device='+encodeURIComponent(device)+'&search='+encodeURIComponent(search),{cache:'no-store'});const result=await response.json();if(!response.ok)throw new Error(result.error);setData(result);setError('');}
+  try{const response=await fetch('/api/biometric-admin?device='+encodeURIComponent(device)+'&search='+encodeURIComponent(search)+'&adminId='+encodeURIComponent(gym),{cache:'no-store'});const result=await response.json();if(!response.ok)throw new Error(result.error);setData(result);setError('');}
   catch(e){setError(e.message);}
  }
- useEffect(()=>{let active=true;const run=()=>{if(active)void load();};run();const timer=setInterval(run,15000);return()=>{active=false;clearInterval(timer);};},[device,search]);
+ useEffect(()=>{let active=true;const run=()=>{if(active)void load();};run();const timer=setInterval(run,15000);return()=>{active=false;clearInterval(timer);};},[device,search,gym]);
  async function save(body){
   setBusy(true);setError('');setMessage('');
   try{const response=await fetch('/api/biometric-admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const result=await response.json();if(!response.ok)throw new Error(result.error);if(result.config)setConfig(result.config);if(result.device)setDevice(String(result.device.id));setMessage('Saved.');await load();}

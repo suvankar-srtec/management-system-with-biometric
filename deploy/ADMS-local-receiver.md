@@ -40,6 +40,14 @@ times are kept verbatim until timezone and check-in/out rules are configured.
 
 ## Connect cloud attendance
 
+Superadmin can also configure a device from **Add Admin → Biometric Device**
+or **Edit Admin → Biometric Device**, beside Roles & Features. New company,
+subscription, branch and device records are saved atomically. After saving a
+new device, download its private receiver connection file from the confirmation
+dialog. Existing devices can be renamed or enabled/disabled from Edit Admin;
+serial and branch assignments remain fixed. User ID mappings and credential
+replacement remain on the full Biometric Setup page.
+
 1. Run `node scripts/migrate-biometric.mjs` against the same DATABASE_URL used
    by the deployed app. New installations include this in db:setup.
 2. Sign in as an organization admin or superadmin and open `/biometric` (also
