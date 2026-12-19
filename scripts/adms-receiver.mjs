@@ -44,13 +44,28 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    if(!['/iclock/cdata','/iclock/getrequest','/iclock/devicecmd'].includes(endpoint))return send(404,'Not found');
    if(url.searchParams.get('SN')!==serial)return send(403,'Unknown device');
    lastContact=new Date().toISOString();
-   console.info('ADMS device contact',req.method,endpoint);
+   const table=url.searchParams.get('table')||'';
+   console.info('ADMS device contact',req.method,endpoint,{table:/^[A-Za-z0-9_]{0,24}$/.test(table)?table:'unknown'});
    if(req.method==='GET'&&endpoint==='/iclock/cdata'){
     // No deletion commands or template requests. Never advance device stamps.
     return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=30\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nRealtime=1\nEncrypt=0\n`);
    }
    if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,'OK');
    if(req.method!=='POST'||endpoint!=='/iclock/cdata')return send(405,'Unsupported request');
+   if(table==='OPERLOG'){
+    // Firmware queues user/enrollment operations ahead of attendance. Drain and
+    // acknowledge these notifications without retaining names or templates.
+    let size=0,records=0,hasData=false;
+    for await(const chunk of req){
+     size+=chunk.length;if(size>1024*1024)return send(413,'Upload too large');
+     for(const byte of chunk){if(byte===10){if(hasData)records++;hasData=false;}else if(byte!==13)hasData=true;}
+     if(records>10000)return send(413,'Too many records');
+    }
+    if(hasData)records++;
+    if(records>10000)return send(413,'Too many records');
+    console.info('ADMS operation notifications acknowledged',{records});
+    return send(200,`OK: ${records}`);
+   }
    if(url.searchParams.get('table')!=='ATTLOG')return send(422,'Only attendance logs are supported');
    let size=0;const chunks=[];
    for await(const chunk of req){size+=chunk.length;if(size>1024*1024){send(413,'Upload too large');return;}chunks.push(chunk);}

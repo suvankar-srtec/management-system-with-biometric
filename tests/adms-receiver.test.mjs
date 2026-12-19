@@ -27,6 +27,10 @@ test('receiver stores attendance durably, deduplicates retries and rejects unsup
   assert.equal((await post(punch)).status,200);
   assert.equal((await post(punch+'invalid')).status,503);
   assert.equal((await fetch(base+'/iclock/cdata?SN=TEST123&table=USER',{method:'POST',body:'template'})).status,422);
+  const operation=await fetch(base+'/iclock/cdata?SN=TEST123&table=OPERLOG',{method:'POST',body:'USER PIN=TEST\nFP PIN=TEST TMP=discarded\n'});
+  assert.equal(operation.status,200);assert.equal(await operation.text(),'OK: 2');
+  assert.equal((await fetch(base+'/iclock/cdata?SN=OTHER&table=OPERLOG',{method:'POST',body:'USER PIN=TEST'})).status,403);
+  assert.equal((await fetch(base+'/iclock/cdata?SN=TEST123&table=OPERLOG',{method:'POST',body:'x'.repeat(1024*1024+1)})).status,413);
   assert.equal((await(await fetch(base+'/health')).json()).punches,1);
   await stop();
   server=createReceiver({serial:'TEST123',databasePath});base=await start();
