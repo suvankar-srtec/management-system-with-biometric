@@ -118,3 +118,21 @@ for the workstation to stay on. A production HTTP device connection needs networ
 access controls appropriate to the site; device serial matching alone is not
 cryptographic device authentication. Do not expose this local test listener by
 opening router ports. Fingerprint images/templates are never uploaded.
+
+## Remote enrollment capability test
+
+On 2026-12-19 the connected eSSL X2008 displayed its enrollment screen after a
+one-shot ENROLL_FP request for fresh test ID 900731, finger slot 1, retry 1,
+and OVERWRITE=2 (the legacy protocol's no-overwrite setting). The operator
+pressed ESC without scanning; the device returned CMD=ENROLL_FP and Return=6.
+This confirms remote enrollment can be opened; it does not yet prove a complete
+new-fingerprint enrollment and account-creation workflow.
+
+The diagnostic is off by default. A local operator can opt in using
+ADMS_ENROLLMENT_PROBE_FILE, pointing to a short-lived JSON request containing
+serial, six-digit test pin starting with 9, command id from 1900000000 through
+1999999999, action (query or enroll), expiresAt (epoch milliseconds), and
+state (queued). Requests are sent once and never automatically retried. Only
+command results and user-record existence are retained, without passwords or
+fingerprint templates. Remove the request and restart without that environment
+variable after testing. Other firmware may use different overwrite flags.
