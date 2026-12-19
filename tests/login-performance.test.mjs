@@ -31,6 +31,34 @@ test('User ID login works for every organization role without a phone input',asy
 
 test('shared phone requires User ID and never creates a session by guessing',async()=>{const f=fixture({account_count:3,staff:null});const r=await loginApi(req(),f.sql);assert.equal(r.status,409);assert.equal((await r.json()).code,'ACCOUNT_SELECTION_REQUIRED');assert.equal(f.counts().transactions,0);const chosen=fixture({account_count:3});assert.equal((await loginApi(req({userId:account.public_id}),chosen.sql)).status,200);});
 
+test('email and password signs in every supported account role',async()=>{
+ for(const role of ['superadmin','admin','manager','supervisor','member']){
+  const member=role==='member',user={...account,role,email:'person@example.com',public_id:role==='superadmin'?'sp00':role==='member'?'mem01':'ad01',location_id:3,location_name:'Branch',admin_id:8,status:'Active',valid_from:'2020-01-01',valid_to:'2099-01-01'};
+  const f=fixture({staff:member?null:user,member:member?user:null});
+  const response=await loginApi(req({phone:undefined,email:'  PERSON@EXAMPLE.COM  '}),f.sql);
+  assert.equal(response.status,200);assert.equal((await response.json()).role,role);assert.deepEqual(f.counts(),{lookups:1,transactions:1});
+ }
+});
+test('shared email requires User ID and does not create a session or reveal account details',async()=>{
+ const f=fixture({account_count:2,staff:null});
+ const response=await loginApi(req({phone:undefined,email:'shared@example.com'}),f.sql),body=await response.json();
+ assert.equal(response.status,409);assert.equal(body.code,'ACCOUNT_SELECTION_REQUIRED');assert.match(body.error,/email address/);assert.equal(body.organizationName,undefined);assert.equal(response.headers.get('set-cookie'),null);assert.equal(f.counts().transactions,0);
+ const chosen=fixture({account_count:2});assert.equal((await loginApi(req({phone:undefined,email:'shared@example.com',userId:'ad01'}),chosen.sql)).status,200);
+});
+test('invalid emails are rejected before querying and email login preserves password, subscription and session checks',async()=>{
+ for(const email of ['invalid','',null,22]){const f=fixture();assert.equal((await loginApi(req({phone:undefined,email}),f.sql)).status,400);assert.deepEqual(f.counts(),{lookups:0,transactions:0});}
+ for(const [settings,body,status] of [[{}, {password:'wrong'},401],[{attempts:31},{},429],[{staff:{...account,account_enabled:false}},{},401],[{staff:{...account,subscription_active:false}},{},403],[{session:false},{},403]]){
+  const f=fixture(settings),response=await loginApi(req({phone:undefined,email:'person@example.com',...body}),f.sql);
+  assert.equal(response.status,status);assert.equal(response.headers.get('set-cookie'),null);
+ }
+});
+test('email is normalized in lookup and revalidated when inserting a session',async()=>{
+ const f=fixture();let lookupValues;
+ const original=f.sql,sql=(strings,...values)=>{if(strings.join('?').includes('WITH rate AS'))lookupValues=values;return original(strings,...values);};
+ sql.transaction=async queries=>{assert.match(queries[2].text,/lower\(trim\(email\)\)=\?/);assert.ok(queries[2].values.includes('person@example.com'));return original.transaction(queries);};
+ assert.equal((await loginApi(req({phone:undefined,email:' PERSON@EXAMPLE.COM '}),sql)).status,200);assert.ok(lookupValues.includes('person@example.com'));assert.ok(!lookupValues.includes(' PERSON@EXAMPLE.COM '));
+});
+
 
 test('subscription notice identifies only the verified account organization for every role',async()=>{
  for(const role of ['admin','manager','supervisor','member']){const user={...account,role,gym_name:'Fit Fusion',subscription_active:false,admin_id:8,location_id:3,location_name:'Branch'};const f=fixture(role==='member'?{staff:null,member:user}:{staff:user});const response=await loginApi(req(),f.sql),body=await response.json();assert.equal(response.status,403);assert.equal(body.organizationName,'Fit Fusion');assert.equal(body.code,'SUBSCRIPTION_EXPIRED');assert.equal(f.counts().transactions,0);}

@@ -34,6 +34,12 @@ After db:setup, optionally run npm.cmd run db:import-sqlite before creating reco
 
 ## Commands
 
+The web sign-in screen supports mobile number, email address, and User ID with
+the account's existing password. Email matching ignores case and surrounding
+spaces. When a contact belongs to multiple accounts, enter the exact User ID
+to select the account. Email sign-in retains the existing role, subscription,
+membership and password setup checks. Email password recovery uses Resend.
+
 - npm.cmd run dev: development server.
 - npm.cmd run build: production build.
 - npm.cmd start: run the production build.

@@ -7,7 +7,7 @@
 .login-mark svg{width:29px;height:29px}
 .login-panel-header h1{font-size:23px;letter-spacing:-.7px;color:#16345b}
 .login-form{padding:24px 28px 22px}
-.login-methods{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#f0f4fa;border:1px solid #e6edf7;border-radius:12px;margin-bottom:24px}
+.login-methods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:#f0f4fa;border:1px solid #e6edf7;border-radius:12px;margin-bottom:24px}
 [data-gym-theme] .login-methods button{background:transparent!important;color:#62738b!important;min-height:40px;padding:8px;font-size:14px;font-weight:600;border:0;border-radius:8px;box-shadow:none}
 [data-gym-theme] .login-methods button[aria-pressed=true]{background:#fff!important;color:#1763c6!important;box-shadow:0 2px 6px #1c437014}
 [data-gym-theme] .login-methods button:hover{background:#e6eefb!important;color:#124fa0!important;filter:none}
@@ -32,6 +32,41 @@
 .login-page .login-panel-header .system-title{width:100%;text-align:center}
 .system-title>span{display:block}
 .system-title>span:first-child{white-space:nowrap;font-size:clamp(16px,4.8vw,23px)}
+
+/* Shared sign-in and recovery form. */
+.login-page .login-panel{max-width:456px;box-shadow:0 24px 70px #214d8812,0 2px 8px #214d8805}
+.login-page .login-panel-header{flex-direction:column;gap:10px;padding:28px 30px 24px}
+.login-brand-caption{margin:0;color:#62748e;font-size:13px;line-height:1.6;text-align:center}
+.login-page .login-form{padding:26px 30px 24px}
+.login-page .auth-intro{margin-bottom:22px}
+.login-page .auth-intro h2{margin:0 0 7px;color:#16345b;font-size:24px;font-weight:700;letter-spacing:-.6px;line-height:1.3}
+.login-page .auth-intro p{margin:0;color:#65758c;font-size:14px;line-height:1.6}
+.login-page .login-methods{margin-bottom:22px}
+[data-gym-theme] .login-page .login-methods button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;font-size:13px;white-space:nowrap}
+.login-page .login-methods button svg{flex-shrink:0}
+.login-page .auth-field{margin-top:18px;min-width:0}
+.login-page .auth-field label{display:block;margin:0 0 8px;color:#344c6a;font-size:13px;font-weight:600;line-height:1.4}
+.login-page .auth-field>input{width:100%}
+.login-page .auth-field .password-field{margin-top:0}
+.login-page .auth-field .password-field input{width:100%;padding-right:48px}
+.login-page .auth-field-help{margin:8px 0 0;color:#64748b;font-size:12px;line-height:1.6}
+.login-page .auth-recovery-methods{display:grid;grid-template-columns:1fr 1fr}
+[data-gym-theme] .login-page .auth-recovery-methods button{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:9px;font-size:14px}
+.login-page .login-submit{display:flex;align-items:center;justify-content:center;gap:12px;font-weight:600}
+.login-page .login-submit span{font-size:20px;font-weight:400}
+.login-page .login-links{margin-top:14px}
+.login-page button:focus-visible{outline:3px solid #79aef0;outline-offset:3px}
+.login-page input:focus-visible{outline:none;border-color:#1763c6;box-shadow:0 0 0 3px #1763c61c}
+@media(max-width:600px){
+ .login-page .login-panel{border-radius:20px}
+ .login-page .login-panel-header{padding:24px 22px 20px}
+ .login-page .login-form{padding:22px}
+ .login-page .auth-intro h2{font-size:22px}
+ .login-brand-caption{font-size:12px}
+ [data-gym-theme] .login-page .login-methods button{font-size:12px;padding:7px 5px;gap:5px}
+ .login-page .login-form input{font-size:16px}
+}
+@media(max-width:350px){.login-page{padding-left:12px;padding-right:12px}.login-page .login-form{padding:20px 16px}.login-page .login-methods button svg{display:none}}
 
 /* Legible login heading on Android-sized screens: bigger, balanced and untruncated. */
 @media(max-width:600px){
