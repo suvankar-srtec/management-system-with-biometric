@@ -25,3 +25,18 @@ test('expired verification and cross-origin requests cannot be used',async()=>{
  const foreign=new Request('https://app.test/api/biometric-enrollment',{method:'POST',headers:{'Origin':'https://other.test'},body:'{}'});assert.equal((await biometricEnrollmentApi(foreign,{id:8,role:'admin'},()=>{throw Error('Must not query');})).status,403);
  assert.equal(enrollmentTokenHash(''),null);assert.throws(()=>enrollmentTokenHash('bad'));assert.notEqual(enrollmentTokenHash('a'.repeat(64)),'a'.repeat(64));
 });
+
+test('automatic enrollment uses a scoped exclusive device lease without a typed PIN',async()=>{
+ const sql=async(strings,...values)=>{assert.match(strings.join('?'),/start_automatic_biometric_enrollment/);assert.deepEqual(values.slice(1),[4,8,2,'member',3]);return [{started:true}];};
+ const response=await biometricEnrollmentApi(request({action:'automatic',deviceId:4,kind:'member',token:'b'.repeat(64)}),{id:2,role:'manager',created_by:8,location_id:3},sql);
+ assert.equal(response.status,200);assert.equal((await response.json()).status,'waiting');
+ const busy=await biometricEnrollmentApi(request({action:'automatic',deviceId:4,kind:'staff',token:'b'.repeat(64)}),{id:8,role:'admin'},async()=>[{started:false}]);assert.equal(busy.status,409);
+});
+test('automatic verification captures only unlinked fresh fingerprint IDs and respects other registrations',async()=>{
+ let calls=0;const sql=async(strings)=>{const text=strings.join('?');if(++calls===1){assert.match(text,/t.pin='' OR e.pin=t.pin/);assert.match(text,/SET pin=candidate.pin/);assert.match(text,/m.pin=e.pin/);assert.match(text,/reserved.pin=e.pin/);assert.match(text,/ORDER BY e.id ASC/);assert.match(text,/e.verify='1'/);return [];}return [{verified_at:new Date(),expires_at:new Date(Date.now()+60000),enabled:true}];};
+ assert.equal((await(await biometricEnrollmentApi(request({action:'status',token:'c'.repeat(64)}),{id:8,role:'admin'},sql)).json()).status,'verified');
+});
+test('closing a form releases only its own unused enrollment',async()=>{
+ const sql=async(strings,...values)=>{assert.match(strings.join('?'),/expires_at=now()/);assert.match(strings.join('?'),/used_at IS NULL/);assert.deepEqual(values.slice(1),[2,8,false,3]);return [];};
+ assert.equal((await biometricEnrollmentApi(request({action:'cancel',token:'c'.repeat(64)}),{id:2,role:'manager',created_by:8,location_id:3},sql)).status,200);
+});

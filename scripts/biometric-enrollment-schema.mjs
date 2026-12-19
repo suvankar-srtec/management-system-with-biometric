@@ -8,6 +8,16 @@ export async function ensureBiometricEnrollmentSchema(sql){
    fingerprint_event_id BIGINT UNIQUE REFERENCES biometric_events(id),verified_at TIMESTAMPTZ,used_at TIMESTAMPTZ,
    member_id INTEGER REFERENCES members(id),user_id INTEGER REFERENCES users(id))`,
   sql`CREATE INDEX IF NOT EXISTS biometric_enrollments_pending ON biometric_enrollments(device_id,pin,expires_at) WHERE used_at IS NULL`,
+  sql`CREATE OR REPLACE FUNCTION start_automatic_biometric_enrollment(ticket_hash TEXT,device INTEGER,gym INTEGER,actor INTEGER,person_kind TEXT,fixed_branch INTEGER) RETURNS BOOLEAN LANGUAGE plpgsql AS $fn$
+   BEGIN
+    PERFORM pg_advisory_xact_lock(8941,device);
+    IF person_kind NOT IN ('member','staff') OR NOT EXISTS(SELECT 1 FROM biometric_devices WHERE id=device AND admin_id=gym AND enabled AND (fixed_branch IS NULL OR location_id=fixed_branch)) THEN RETURN FALSE;END IF;
+    IF EXISTS(SELECT 1 FROM biometric_enrollments WHERE token_hash=ticket_hash AND requested_by=actor AND device_id=device AND admin_id=gym AND kind=person_kind AND used_at IS NULL AND expires_at>now()) THEN RETURN TRUE;END IF;
+    IF EXISTS(SELECT 1 FROM biometric_enrollments WHERE device_id=device AND used_at IS NULL AND expires_at>now()) THEN RETURN FALSE;END IF;
+    INSERT INTO biometric_enrollments(token_hash,device_id,admin_id,location_id,requested_by,kind,pin)
+     SELECT ticket_hash,id,admin_id,location_id,actor,person_kind,'' FROM biometric_devices WHERE id=device;
+    RETURN TRUE;
+   END $fn$`,
   sql`CREATE OR REPLACE FUNCTION bind_biometric_enrollment(ticket_hash TEXT,person_kind TEXT,person_id INTEGER,gym INTEGER,branch INTEGER,actor INTEGER) RETURNS JSONB LANGUAGE plpgsql VOLATILE AS $fn$
    DECLARE ticket biometric_enrollments;matched INTEGER;
    BEGIN
