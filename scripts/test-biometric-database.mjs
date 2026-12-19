@@ -1,0 +1,48 @@
+// Runs the real PostgreSQL projection in an isolated schema and rolls back all
+// fixtures and DDL. Existing application records are never modified.
+import env from '@next/env';
+import {neon} from '@neondatabase/serverless';
+import {ensureBiometricSchema} from './biometric-schema.mjs';
+env.loadEnvConfig(process.cwd());
+const sql=neon(process.env.DATABASE_URL),ddl=[];
+const capture=(strings,...values)=>sql(strings,...values);
+capture.transaction=queries=>{ddl.push(...queries);return Promise.resolve([]);};
+await ensureBiometricSchema(capture);
+try{
+ await sql.transaction([
+  sql`CREATE SCHEMA biometric_rollback_test`,
+  sql`SET LOCAL search_path TO biometric_rollback_test`,
+  sql`CREATE TABLE users(id INTEGER PRIMARY KEY,created_by INTEGER,location_id INTEGER,role TEXT,archived_at TIMESTAMPTZ)`,
+  sql`CREATE TABLE gym_locations(id INTEGER PRIMARY KEY,admin_id INTEGER)`,
+  sql`CREATE TABLE members(id INTEGER PRIMARY KEY,admin_id INTEGER,location_id INTEGER,archived_at TIMESTAMPTZ,status TEXT,joined DATE,valid_from DATE,valid_to DATE)`,
+  sql`CREATE TABLE attendance(id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,member_id INTEGER,attended_on DATE,status TEXT,marked_by INTEGER,source TEXT,first_in_at TIMESTAMPTZ,last_out_at TIMESTAMPTZ,updated_at TIMESTAMPTZ,UNIQUE(member_id,attended_on))`,
+  sql`CREATE TABLE staff_attendance(user_id INTEGER,admin_id INTEGER,location_id INTEGER,attended_on DATE,marked_by INTEGER,first_in_at TIMESTAMPTZ,last_out_at TIMESTAMPTZ,UNIQUE(user_id,attended_on))`,
+  sql`CREATE FUNCTION gym_subscription_active(INTEGER) RETURNS BOOLEAN LANGUAGE SQL AS 'SELECT TRUE'`,
+  sql`CREATE FUNCTION gym_account_enabled(INTEGER) RETURNS BOOLEAN LANGUAGE SQL AS 'SELECT TRUE'`,
+  ...ddl,
+  sql`INSERT INTO users VALUES(1,NULL,NULL,'admin',NULL),(2,1,10,'supervisor',NULL)`,
+  sql`INSERT INTO gym_locations VALUES(10,1),(11,1)`,
+  sql`INSERT INTO members VALUES(5,1,10,NULL,'Active','2020-01-01','2020-01-01','2099-01-01'),(6,1,11,NULL,'Active','2020-01-01','2020-01-01','2099-01-01'),(7,1,10,NULL,'Inactive','2020-01-01','2020-01-01','2099-01-01')`,
+  sql`INSERT INTO biometric_devices(serial,name,admin_id,location_id,token_hash) VALUES('TEST','Test',1,10,'hash')`,
+  sql`INSERT INTO biometric_mappings(device_id,pin,admin_id,location_id,member_id,user_id) VALUES(1,'5',1,10,5,NULL),(1,'6',1,10,6,NULL),(1,'7',1,10,7,NULL),(1,'2',1,10,NULL,2)`,
+  sql`INSERT INTO biometric_events(device_id,admin_id,location_id,pin,device_time,status,verify,workcode) VALUES
+   (1,1,10,'5','2020-12-19 12:00:00','0','1','0'),(1,1,10,'5','2020-12-19 11:00:00','0','1','0'),
+   (1,1,10,'6','2020-12-19 12:00:00','0','1','0'),(1,1,10,'7','2020-12-19 12:00:00','0','1','0'),
+   (1,1,10,'2','2020-12-19 12:00:00','0','1','0'),(1,1,10,'99','2020-12-19 12:00:00','0','1','0')`,
+  sql`SELECT process_biometric_event(id) FROM biometric_events ORDER BY id`,
+  sql`SELECT process_biometric_event(id) FROM biometric_events ORDER BY id`,
+  sql`DO $fn$ BEGIN
+   IF (SELECT count(*) FROM attendance)<>1 THEN RAISE EXCEPTION 'Unexpected member attendance';END IF;
+   IF (SELECT count(*) FROM staff_attendance)<>1 THEN RAISE EXCEPTION 'Missing staff attendance';END IF;
+   IF NOT EXISTS(SELECT 1 FROM attendance WHERE member_id=5 AND first_in_at='2020-12-19 05:30:00Z' AND last_out_at='2020-12-19 06:30:00Z') THEN RAISE EXCEPTION 'Incorrect timezone or out-of-order merge';END IF;
+   IF NOT EXISTS(SELECT 1 FROM biometric_events WHERE pin='99' AND processed_at IS NULL) THEN RAISE EXCEPTION 'Unmapped event was lost';END IF;
+  END $fn$`,
+  sql`INSERT INTO biometric_mappings(device_id,pin,admin_id,location_id,member_id,user_id) VALUES(1,'99',1,10,NULL,1)`,
+  sql`SELECT process_biometric_event(id) FROM biometric_events WHERE pin='99'`,
+  sql`DO $fn$ BEGIN
+   IF NOT EXISTS(SELECT 1 FROM biometric_events WHERE pin='99' AND result='Ineligible or assignment changed') THEN RAISE EXCEPTION 'Admin incorrectly treated as staff';END IF;
+   RAISE EXCEPTION 'BIOMETRIC_TEST_ROLLBACK_OK';
+  END $fn$`
+ ]);
+ throw new Error('Test did not roll back');
+}catch(error){if(error.message?.includes('BIOMETRIC_TEST_ROLLBACK_OK'))console.log('PostgreSQL biometric checks passed; fixtures and schema rolled back.');else{console.error('Biometric database test failed',{code:error.code,message:error.message});process.exitCode=1;}}

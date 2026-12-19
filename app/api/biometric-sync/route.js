@@ -1,0 +1,31 @@
+import {createHash,timingSafeEqual} from 'node:crypto';
+import {database} from '../../../lib/db';
+import {boundedJson,validatePunch} from '../../../lib/biometric-events.mjs';
+export const runtime='nodejs';
+export const dynamic='force-dynamic';
+const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
+
+export async function POST(request){
+ try{
+  const token=request.headers.get('authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+  const serial=request.headers.get('x-device-serial');
+  if(!token||!serial||!/^[A-Za-z0-9_-]{1,64}$/.test(serial))return reply({error:'Device credentials required'},401);
+  const sql=database();
+  const [device]=await sql`SELECT d.*,gym_subscription_active(d.admin_id) AND gym_account_enabled(d.admin_id) AS allowed FROM biometric_devices d WHERE serial=${serial} AND enabled=TRUE`;
+  const digest=createHash('sha256').update(token).digest('hex');
+  if(!device||!timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(device.token_hash,'hex')))return reply({error:'Invalid device credentials'},401);
+  if(!device.allowed)return reply({error:'Organization access is disabled'},403);
+  let body,events;
+  try{body=await boundedJson(request);if(!Array.isArray(body.events)||body.events.length>100)throw new Error('Send at most 100 events');events=body.events.map(validatePunch);}catch(error){return reply({error:error.message},400);}
+  // All inserts commit before acknowledging durable cloud receipt. Retries use
+  // the natural event key; a crash during projection cannot lose an event.
+  const stored=await sql.transaction(events.map(e=>sql`INSERT INTO biometric_events(device_id,admin_id,location_id,pin,device_time,status,verify,workcode)
+   SELECT id,admin_id,location_id,${e.pin},${e.deviceTime}::timestamp,${e.status},${e.verify},${e.workcode} FROM biometric_devices WHERE id=${device.id} AND enabled=TRUE
+   ON CONFLICT(device_id,pin,device_time,status,verify,workcode) DO UPDATE SET device_id=excluded.device_id RETURNING id`));
+  const ids=stored.flat().map(row=>row.id);
+  if(ids.length!==events.length)return reply({error:'Device was disabled; retry after configuration'},409);
+  if(ids.length)await sql`SELECT process_biometric_event(id) FROM biometric_events WHERE id=ANY(${ids}::bigint[]) ORDER BY id`;
+  await sql`UPDATE biometric_devices SET last_seen_at=now() WHERE id=${device.id}`;
+  return reply({stored:events.length});
+ }catch(error){console.error('Biometric sync failed',{code:error.code||'SYNC_FAILED'});return reply({error:'Attendance sync unavailable; keep local records and retry'},503);}
+}

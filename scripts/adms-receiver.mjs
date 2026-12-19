@@ -1,0 +1,70 @@
+import http from 'node:http';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdirSync} from 'node:fs';
+import {dirname, resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {startCloudSync} from './biometric-cloud-sync.mjs';
+
+export function createReceiver({serial, databasePath,configPath=resolve('data/biometric/cloud-config.json')}) {
+ if(!/^[A-Za-z0-9_-]{1,64}$/.test(serial||''))throw new Error('Set ADMS_DEVICE_SERIAL to the device serial number');
+ mkdirSync(dirname(databasePath),{recursive:true});
+ const db=new DatabaseSync(databasePath);
+ db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+ CREATE TABLE IF NOT EXISTS punches(
+ id INTEGER PRIMARY KEY, serial TEXT NOT NULL, pin TEXT NOT NULL,
+ device_time TEXT NOT NULL, status TEXT NOT NULL, verify TEXT NOT NULL,
+ workcode TEXT NOT NULL, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(serial,pin,device_time,status,verify,workcode));`);
+ const insert=db.prepare('INSERT OR IGNORE INTO punches(serial,pin,device_time,status,verify,workcode) VALUES(?,?,?,?,?,?)');
+ const cloud=startCloudSync(db,{serial,configPath});
+ let lastContact=null;
+ const server=http.createServer(async(req,res)=>{
+  const send=(status,text)=>{res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});res.end(text);};
+  try {
+   const url=new URL(req.url,'http://localhost');
+   if(url.pathname==='/health'&&req.method==='GET'){
+    const peer=req.socket.remoteAddress;
+    if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(peer))return send(403,'Local access only');
+    return send(200,JSON.stringify({mode:'local-receiver',cloudSync:cloud.status(),lastContact,punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count}));
+   }
+   const endpoint=url.pathname.replace(/\.aspx$/,'');
+   if(!['/iclock/cdata','/iclock/getrequest','/iclock/devicecmd'].includes(endpoint))return send(404,'Not found');
+   if(url.searchParams.get('SN')!==serial)return send(403,'Unknown device');
+   lastContact=new Date().toISOString();
+   console.info('ADMS device contact',req.method,endpoint);
+   if(req.method==='GET'&&endpoint==='/iclock/cdata'){
+    // No deletion commands or template requests. Never advance device stamps.
+    return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=30\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nRealtime=1\nEncrypt=0\n`);
+   }
+   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,'OK');
+   if(req.method!=='POST'||endpoint!=='/iclock/cdata')return send(405,'Unsupported request');
+   if(url.searchParams.get('table')!=='ATTLOG')return send(422,'Only attendance logs are supported');
+   let size=0;const chunks=[];
+   for await(const chunk of req){size+=chunk.length;if(size>1024*1024){send(413,'Upload too large');return;}chunks.push(chunk);}
+   const lines=Buffer.concat(chunks).toString('utf8').split(/\r?\n/).filter(line=>line.trim());
+   if(lines.length>10000)return send(413,'Too many records');
+   const rows=lines.map(line=>{
+    const fields=line.split('\t');
+    if(fields.length<4||fields.length>16||!/^[A-Za-z0-9_-]{1,64}$/.test(fields[0])||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(fields[1])||fields.slice(2).some(value=>!/^\d{0,10}$/.test(value)))throw new Error('Invalid attendance record');
+    const date=new Date(fields[1].replace(' ','T')+'Z');
+    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,19).replace('T',' ')!==fields[1])throw new Error('Invalid device time');
+    return [serial,...fields.slice(0,4),fields[4]||''];
+   });
+   db.exec('BEGIN IMMEDIATE');
+   try {for(const row of rows)insert.run(...row);db.exec('COMMIT');}
+   catch(error){db.exec('ROLLBACK');throw error;}
+   console.info('ADMS attendance stored locally',{records:rows.length});
+   return send(200,`OK: ${rows.length}`);
+  } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
+ });
+ server.on('close',()=>{cloud.stop();db.close();});
+ return server;
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+ const port=Number(process.env.ADMS_PORT||8081);
+ if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid ADMS_PORT');
+ const server=createReceiver({serial:process.env.ADMS_DEVICE_SERIAL,databasePath:resolve(process.env.ADMS_DATABASE_PATH||'data/biometric/attendance.sqlite')});
+ server.listen(port,process.env.ADMS_HOST||'0.0.0.0',()=>console.info(`ADMS receiver listening on ${port}; cloud sync uses data/biometric/cloud-config.json when present`));
+ for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close());
+}

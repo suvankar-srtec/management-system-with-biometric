@@ -1,5 +1,14 @@
 # Form - Next.js + Neon PostgreSQL
 
+## Biometric attendance
+
+The `/biometric` setup page (organization admin/superadmin account menu) registers
+ADMS receivers, links terminal User IDs to existing members or staff, and shows
+cloud event status. Run `node scripts/migrate-biometric.mjs` on an existing
+database before deploying. See [local receiver setup](deploy/ADMS-local-receiver.md)
+for device settings, private receiver configuration, retries and VPS migration.
+Biometric punches supplement QR attendance; fingerprint templates stay on the device.
+
 Requires Node.js 26, matching package.json. Accounts, members, sessions and login rate limits use PostgreSQL. The old SQLite backup in `data/` is preserved locally and is not used by the app.
 
 ## Deployment files

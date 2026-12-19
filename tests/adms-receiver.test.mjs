@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {once} from 'node:events';
+import {createReceiver} from '../scripts/adms-receiver.mjs';
+
+test('receiver stores attendance durably, deduplicates retries and rejects unsupported uploads',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-test-'));
+ const databasePath=join(directory,'attendance.sqlite');
+ let server=createReceiver({serial:'TEST123',databasePath});
+ const start=async()=>{server.listen(0,'127.0.0.1');await once(server,'listening');return `http://127.0.0.1:${server.address().port}`;};
+ const stop=()=>new Promise(resolve=>server.close(resolve));
+ try{
+  let base=await start();
+  assert.equal((await fetch(base+'/iclock/cdata?SN=OTHER')).status,403);
+  assert.match(await(await fetch(base+'/iclock/cdata?SN=TEST123')).text(),/TransTables=ATTLOG/);
+  const post=body=>fetch(base+'/iclock/cdata?SN=TEST123&table=ATTLOG',{method:'POST',body});
+  const punch='12\t2026-12-19 12:30:00\t0\t1\t0\t0\n';
+  assert.equal(await(await post(punch)).text(),'OK: 1');
+  assert.equal((await post(punch)).status,200);
+  assert.equal((await post(punch+'invalid')).status,503);
+  assert.equal((await fetch(base+'/iclock/cdata?SN=TEST123&table=USER',{method:'POST',body:'template'})).status,422);
+  assert.equal((await(await fetch(base+'/health')).json()).punches,1);
+  await stop();
+  server=createReceiver({serial:'TEST123',databasePath});base=await start();
+  assert.equal((await(await fetch(base+'/health')).json()).punches,1);
+ }finally{if(server.listening)await stop();rmSync(directory,{recursive:true,force:true});}
+});

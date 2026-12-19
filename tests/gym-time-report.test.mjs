@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {gymTimeReport} from '../lib/gym-time-report.js';
 const request=(query='')=>new Request('https://gym.test/api/gym-time-report'+query);
 test('first/last report restricts manager to assigned gym and location',async()=>{
- let values;const sql=async(strings,...args)=>{values=args;assert.match(strings.join('?'),/a.source='qr'/);assert.match(strings.join('?'),/first_in_at/);return [{minutes:90}];};
+ let values;const sql=async(strings,...args)=>{values=args;assert.match(strings.join('?'),/a.source IN \('qr','biometric'\)/);assert.match(strings.join('?'),/first_in_at/);return [{minutes:90}];};
  const result=await gymTimeReport(request('?from=2026-11-01&to=2026-11-06'),{role:'manager',created_by:8,location_id:3},sql);
  assert.equal(result.status,200);assert.deepEqual(values,[8,false,3,'2026-11-01','2026-11-06']);assert.equal((await result.json())[0].minutes,90);
 

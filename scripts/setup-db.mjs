@@ -1,3 +1,4 @@
+import {ensureBiometricSchema} from './biometric-schema.mjs';
 import {ensurePlanDiscountSchema} from './plan-discount-schema.mjs';
 import {ensurePlanCategorySchema} from './plan-category-schema.mjs';
 import {ensureTrainerSchema} from './trainer-schema.mjs';
@@ -110,5 +111,6 @@ await ensureAuditSchema(sql);
 await ensurePerformanceIndexes(sql);
 await ensureAnnouncementsSchema(sql);
 await ensureTrainerSchema(sql);
+await ensureBiometricSchema(sql);
 console.log('Neon schema ready. Main superadmin user ID: sp00. Existing accounts are preserved.');
 } catch { console.error('Database setup failed. Check the Neon connection string and database access.'); process.exitCode=1; }
