@@ -40,7 +40,7 @@ test('assigned managers can create either employee role within their own branch'
  for(const role of ['manager','supervisor']){
   const sql=async(strings,...values)=>{
    if(strings.join('?').includes('FROM gym_locations'))return [{id:3,name:'Dum Dum',admin_id:8}];
-   assert.ok(values.includes(role));assert.equal(values.at(-1),role==='supervisor'?20:null);
+   assert.ok(values.includes(role));assert.equal(values[8],role==='supervisor'?20:null);assert.match(strings.join('?'),/bind_biometric_enrollment/);assert.equal(values.at(-1),20);
    return [{id:9,public_id:'EMP-FITFUSION-DUMDUM-00009',role,created_by:8,location_id:3}];
   };
   const response=await employeesApi(req('POST',{...details,role}),manager,sql);

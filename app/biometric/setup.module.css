@@ -10,3 +10,4 @@
 .error{background:#fff0ee;color:#9d241a;padding:16px;border-radius:8px}
 .table{overflow-x:auto}.table table{width:100%;border-collapse:collapse}.table th,.table td{text-align:left;padding:12px;border-bottom:1px solid #d9e4f2}
 @media(max-width:650px){.page{margin:0;padding:12px}.page form{grid-template-columns:1fr}.page header,.page section{padding:16px}}
+.page section{min-width:0}.page .checkbox{display:flex;align-items:flex-start;gap:10px;grid-column:1/-1;line-height:1.6}.page .checkbox input{width:18px;height:18px;min-height:18px;margin:3px 0 0;flex-shrink:0;padding:0}.page select{max-width:100%;text-overflow:ellipsis}.page code{word-break:break-word}@media(max-width:650px){.page button{max-width:100%;white-space:normal}.page input,.page select{font-size:16px}}

@@ -50,6 +50,22 @@ try{
    IF (SELECT count(*) FROM staff_attendance)<>4 THEN RAISE EXCEPTION 'Unexpected company user attendance';END IF;
    IF NOT EXISTS(SELECT 1 FROM staff_attendance WHERE user_id=4) OR NOT EXISTS(SELECT 1 FROM staff_attendance WHERE user_id=8) THEN RAISE EXCEPTION 'Manager or trainer attendance missing';END IF;
    IF EXISTS(SELECT 1 FROM staff_attendance WHERE user_id IN (3,9,10)) THEN RAISE EXCEPTION 'Foreign company, other branch or platform account accepted';END IF;
+  END $fn$`
+  ,sql`INSERT INTO biometric_events(device_id,admin_id,location_id,pin,device_time,status,verify,workcode) VALUES(1,1,10,'new-member',now() AT TIME ZONE 'Asia/Kolkata','0','1','0'),(1,1,10,'new-staff',now() AT TIME ZONE 'Asia/Kolkata','0','1','0')`
+  ,sql`INSERT INTO biometric_enrollments(token_hash,device_id,admin_id,location_id,requested_by,kind,pin,fingerprint_event_id,verified_at) SELECT 'ticket-member',1,1,10,1,'member','new-member',id,now() FROM biometric_events WHERE pin='new-member'`
+  ,sql`INSERT INTO biometric_enrollments(token_hash,device_id,admin_id,location_id,requested_by,kind,pin,fingerprint_event_id,verified_at) SELECT 'ticket-staff',1,1,10,1,'staff','new-staff',id,now() FROM biometric_events WHERE pin='new-staff'`
+  ,sql`WITH created AS (INSERT INTO members VALUES(20,1,10,NULL,'Active','2020-01-01','2020-01-01','2099-01-01') RETURNING id) SELECT bind_biometric_enrollment('ticket-member','member',id,1,10,1) FROM created`
+  ,sql`WITH created AS (INSERT INTO users VALUES(21,1,10,'manager',NULL) RETURNING id) SELECT bind_biometric_enrollment('ticket-staff','staff',id,1,10,1) FROM created`
+  ,sql`DO $fn$ DECLARE matched JSONB;BEGIN
+   IF NOT EXISTS(SELECT 1 FROM biometric_mappings WHERE pin='new-member' AND member_id=20) OR NOT EXISTS(SELECT 1 FROM biometric_mappings WHERE pin='new-staff' AND user_id=21) THEN RAISE EXCEPTION 'Account creation did not link verified fingerprints';END IF;
+   IF NOT EXISTS(SELECT 1 FROM attendance WHERE member_id=20) OR NOT EXISTS(SELECT 1 FROM staff_attendance WHERE user_id=21) THEN RAISE EXCEPTION 'Verified scan was not projected';END IF;
+   BEGIN PERFORM bind_biometric_enrollment('ticket-member','member',20,1,10,1);RAISE EXCEPTION 'Replay accepted';EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'BIOMETRIC_ENROLLMENT_EXPIRED' THEN RAISE;END IF;END;
+   BEGIN PERFORM bind_biometric_enrollment(NULL,'member',20,1,10,1);RAISE EXCEPTION 'Missing verification accepted';EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'BIOMETRIC_ENROLLMENT_REQUIRED' THEN RAISE;END IF;END;
+   BEGIN
+    WITH created AS (INSERT INTO users VALUES(22,1,10,'supervisor',NULL) RETURNING id) SELECT bind_biometric_enrollment(NULL,'staff',id,1,10,1) INTO STRICT matched FROM created;
+    RAISE EXCEPTION 'Unverified account creation accepted';
+   EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'BIOMETRIC_ENROLLMENT_REQUIRED' THEN RAISE;END IF;END;
+   IF EXISTS(SELECT 1 FROM users WHERE id=22) THEN RAISE EXCEPTION 'Unverified account was partially created';END IF;
    RAISE EXCEPTION 'BIOMETRIC_TEST_ROLLBACK_OK';
   END $fn$`
  ]);

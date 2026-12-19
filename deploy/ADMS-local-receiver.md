@@ -48,6 +48,29 @@ dialog. Existing devices can be renamed or enabled/disabled from Edit Admin;
 serial and branch assignments remain fixed. User ID mappings and credential
 replacement remain on the full Biometric Setup page.
 
+Only superadmin can open device configuration or obtain receiver credentials.
+Company admins, managers, employees and members do not see the setup link.
+
+## Fingerprints during account creation
+
+When a company admin or authorized manager creates a member, manager, supervisor
+or trainer in a branch with an enabled assigned device, the form includes a
+fingerprint-enrollment section. No device connection settings are exposed there.
+
+1. Enroll the person's fingerprint on the terminal under a unique device User ID.
+2. Enter that User ID in the form and click **Wait for fingerprint scan**.
+3. Ask the person to scan their enrolled finger. The receiver must be running
+   and connected to the cloud; a card/password scan does not verify a fingerprint.
+4. Once verified, save the account. Its device mapping is created in the same
+   transaction as the account. A failed verification cannot leave a partial account.
+
+Verification is actor-, branch- and account-type-specific, expires after 20
+minutes, and cannot be reused. IDs already linked to another account are rejected.
+Branches without an enabled assigned device keep the ordinary creation workflow.
+Remote terminal enrollment prompts are not enabled: firmware support has not been
+confirmed for this X2008. Capture is performed on the terminal, and no fingerprint
+templates are transferred to the application.
+
 1. Run `node scripts/migrate-biometric.mjs` against the same DATABASE_URL used
    by the deployed app. New installations include this in db:setup.
 2. Sign in as an organization admin or superadmin and open `/biometric` (also

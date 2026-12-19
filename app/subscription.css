@@ -33,3 +33,15 @@ body .admin-creation-wizard .subscription-tabs button:disabled{opacity:.5}
 .biometric-connection-dialog .actions{margin-top:22px;flex-wrap:wrap}
 @media(max-width:600px){.user-editor .admin-settings-panel{padding:20px}.edit-subscription-tabs{padding:12px 20px 0}.subscription-tabs button{min-height:42px}.biometric-connection-dialog{padding:20px}}
 @media(max-width:700px){.admin-creation-wizard .subscription-tabs,.user-editor .edit-subscription-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.admin-creation-wizard .subscription-tabs button,.user-editor .edit-subscription-tabs button{white-space:normal;text-align:center;font-size:12px;padding:8px 6px;min-width:0}}
+
+/* Bound the dialog itself; only the active panel scrolls. */
+body .modal-overlay:has(.user-editor){box-sizing:border-box;align-items:center;padding:16px;overflow:hidden}
+body .modal-card.user-editor{box-sizing:border-box;display:flex;flex-direction:column;max-height:calc(100dvh - 32px)!important;min-height:0;overflow:hidden!important}
+body .modal-card.user-editor>form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px)!important;min-height:0;overflow:hidden!important;width:100%}
+body .user-editor>form>.user-editor-header,body .user-editor>form>.edit-subscription-tabs,body .user-editor>form>.user-editor-footer{flex:0 0 auto}
+body .user-editor>form>.admin-settings-panel,body .user-editor>form>.user-editor-grid,body .user-editor>form>.subscription-editor,body .user-editor>form>.organization-edit-theme{flex:1 1 auto;min-height:0;overflow-y:auto!important;overscroll-behavior:contain}
+body .user-editor .admin-settings-panel{padding:20px 28px;scrollbar-gutter:stable}
+body .user-editor .user-editor-footer{position:relative;background:#f8fafc;z-index:1}
+body .admin-creation-wizard{box-sizing:border-box;max-height:calc(100dvh - 32px)!important}
+@media(max-width:600px){body .modal-overlay:has(.user-editor){padding:12px}body .modal-card.user-editor,body .modal-card.user-editor>form{max-height:calc(100dvh - 24px)!important}body .user-editor .admin-settings-panel{padding:18px 20px}body .user-editor .user-editor-header{padding:14px 20px}body .user-editor .user-editor-footer{padding:12px 20px}}
+@media(max-height:540px){body .user-editor .user-editor-header{padding:10px 20px}body .user-editor .user-editor-header h2{font-size:20px}body .user-editor .edit-subscription-tabs{padding-top:8px}body .user-editor .edit-subscription-tabs button{min-height:34px;padding:6px 10px}body .user-editor .admin-settings-panel{padding-top:14px;padding-bottom:14px}body .user-editor .user-editor-footer{padding-top:9px;padding-bottom:9px}}
