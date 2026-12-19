@@ -1,4 +1,5 @@
 import {ensureBiometricSchema} from './biometric-schema.mjs';
+import {ensureOrganizationAccessSchema} from './organization-access-schema.mjs';
 import {ensurePlanDiscountSchema} from './plan-discount-schema.mjs';
 import {ensurePlanCategorySchema} from './plan-category-schema.mjs';
 import {ensureTrainerSchema} from './trainer-schema.mjs';
@@ -46,6 +47,7 @@ await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by INTEGER REFERENC
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT`;
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS gym_name TEXT`;
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS gym_logo TEXT`;
+await ensureOrganizationAccessSchema(sql);
 await ensureGymBrandingSchema(sql);
 await sql`UPDATE users SET gym_name=name WHERE role='admin' AND (gym_name IS NULL OR trim(gym_name)='')`;
 await sql`DROP INDEX IF EXISTS one_superadmin`;
