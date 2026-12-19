@@ -11,3 +11,7 @@ test('opt-in enrollment probe is scoped, one-shot, non-overwriting, expiring and
   for(const patch of [{pin:'D101'},{pin:'900731\n'},{action:'DELETE'},{action:'create'},{expiresAt:0}]){write(patch);assert.equal(probe.next(),null);}
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('website-style ID probe limits temporary record creation and removal to explicit test IDs',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'enrollment-id-probe-')),path=join(dir,'probe.json');try{const write=patch=>writeFileSync(path,JSON.stringify({serial:'TEST',pin:'ME-TEST-99',id:1900000006,action:'create',testOnly:true,expiresAt:Date.now()+60000,state:'queued',...patch}));const probe=enrollmentProbe(path,'TEST');write({});assert.equal(probe.next(),'C:1900000006:DATA UPDATE USERINFO PIN=ME-TEST-99\tName=ID Format Test\n');write({action:'remove'});assert.equal(probe.next(),'C:1900000006:DATA DELETE USERINFO PIN=ME-TEST-99\n');for(const patch of [{pin:'D101'},{pin:'900731'},{testOnly:false}]){write(patch);assert.equal(probe.next(),null);}}finally{rmSync(dir,{recursive:true,force:true});}
+});

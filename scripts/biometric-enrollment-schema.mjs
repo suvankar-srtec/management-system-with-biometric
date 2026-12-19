@@ -1,3 +1,4 @@
+import {accountEnrollmentDDL} from './biometric-account-id-schema.mjs';
 import {remoteEnrollmentDDL} from './biometric-remote-schema.mjs';
 export async function ensureBiometricEnrollmentSchema(sql){
  await sql.transaction([
@@ -10,6 +11,7 @@ export async function ensureBiometricEnrollmentSchema(sql){
    member_id INTEGER REFERENCES members(id),user_id INTEGER REFERENCES users(id))`,
   sql`CREATE INDEX IF NOT EXISTS biometric_enrollments_pending ON biometric_enrollments(device_id,pin,expires_at) WHERE used_at IS NULL`,
   ...remoteEnrollmentDDL(sql),
+  ...accountEnrollmentDDL(sql),
   sql`CREATE OR REPLACE FUNCTION start_automatic_biometric_enrollment(ticket_hash TEXT,device INTEGER,gym INTEGER,actor INTEGER,person_kind TEXT,fixed_branch INTEGER) RETURNS BOOLEAN LANGUAGE plpgsql AS $fn$
    BEGIN
     PERFORM pg_advisory_xact_lock(8941,device);
@@ -35,6 +37,10 @@ export async function ensureBiometricEnrollmentSchema(sql){
     IF person_kind='member' THEN SELECT count(*) INTO matched FROM members WHERE id=person_id AND admin_id=gym AND location_id=branch AND archived_at IS NULL;
     ELSE SELECT count(*) INTO matched FROM users WHERE id=person_id AND created_by=gym AND location_id=branch AND role IN ('manager','supervisor') AND archived_at IS NULL;END IF;
     IF matched<>1 THEN RAISE EXCEPTION 'BIOMETRIC_ENROLLMENT_SCOPE';END IF;
+    IF ticket.account_prefix IS NOT NULL THEN
+     IF person_kind='member' AND (ticket.account_prefix<>'ME' OR NOT EXISTS(SELECT 1 FROM members WHERE id=person_id AND public_id=ticket.pin)) THEN RAISE EXCEPTION 'BIOMETRIC_ENROLLMENT_SCOPE';END IF;
+     IF person_kind='staff' AND NOT EXISTS(SELECT 1 FROM users WHERE id=person_id AND public_id=ticket.pin AND (role='manager' AND ticket.account_prefix='MA' OR role='supervisor' AND ticket.account_prefix='EM')) THEN RAISE EXCEPTION 'BIOMETRIC_ENROLLMENT_SCOPE';END IF;
+    END IF;
     IF EXISTS(SELECT 1 FROM biometric_mappings WHERE device_id=ticket.device_id AND pin=ticket.pin) THEN RAISE EXCEPTION 'BIOMETRIC_ALREADY_LINKED';END IF;
     INSERT INTO biometric_mappings(device_id,pin,admin_id,location_id,member_id,user_id) VALUES(ticket.device_id,ticket.pin,gym,branch,CASE WHEN person_kind='member' THEN person_id END,CASE WHEN person_kind='staff' THEN person_id END);
     UPDATE biometric_enrollments SET used_at=now(),member_id=CASE WHEN person_kind='member' THEN person_id END,user_id=CASE WHEN person_kind='staff' THEN person_id END WHERE token_hash=ticket_hash;

@@ -1,10 +1,13 @@
 // Isolated real PostgreSQL test; fixture accounts, commands and DDL are rolled back.
 import env from '@next/env';import {neon} from '@neondatabase/serverless';
+import {ensureAccountIdSchema} from './account-id-schema.mjs';
 import {ensureBiometricSchema} from './biometric-schema.mjs';
 import {claimRemoteEnrollment,syncRemoteEnrollments} from '../lib/biometric-remote-enrollment.mjs';
 env.loadEnvConfig(process.cwd());const sql=neon(process.env.DATABASE_URL),ddl=[];
 const capture=(strings,...values)=>sql(strings,...values);capture.transaction=queries=>{ddl.push(...queries);return Promise.resolve([]);};await ensureBiometricSchema(capture);
 async function commands(id,code){const queries=[];const collect=async(strings,...values)=>{queries.push(sql(strings,...values));return [];};await claimRemoteEnrollment(collect,{id:1},id);const claim=queries.splice(0);await syncRemoteEnrollments(collect,{id:1},[{id,returnCode:code}]);return {claim,result:queries};}
+const accountDDL=[];const accountCapture=(strings,...values)=>sql(strings,...values);accountCapture.transaction=queries=>{accountDDL.push(...queries);return Promise.resolve([]);};await ensureAccountIdSchema(accountCapture);
+const websiteMember=await commands(1000000004,0),websiteManager=await commands(1000000005,0),websiteEmployee=await commands(1000000006,0);
 const cancelled=await commands(1000000000,0),member=await commands(1000000001,0),staffCancelled=await commands(1000000002,6),staff=await commands(1000000003,0);
 try{await sql.transaction([
  sql`CREATE SCHEMA remote_enrollment_rollback_test`,sql`SET LOCAL search_path TO remote_enrollment_rollback_test`,
@@ -30,5 +33,15 @@ try{await sql.transaction([
  sql`DO $fn$ BEGIN IF EXISTS(SELECT 1 FROM biometric_enrollments WHERE token_hash='staff-cancel' AND verified_at IS NOT NULL) THEN RAISE EXCEPTION 'Device cancellation verified';END IF;END $fn$`,
  sql`SELECT start_remote_biometric_enrollment('staff',1,1,2,'staff',10)`,...staff.claim,...staff.result,
  sql`WITH created AS (INSERT INTO users VALUES(101,1,10,'supervisor',NULL) RETURNING id) SELECT bind_biometric_enrollment('staff','staff',id,1,10,2) FROM created`,
- sql`DO $fn$ BEGIN IF NOT EXISTS(SELECT 1 FROM biometric_mappings WHERE user_id=101 AND pin='700004') OR (SELECT count(*) FROM biometric_name_updates)<>2 THEN RAISE EXCEPTION 'Staff mapping or names not queued';END IF;RAISE EXCEPTION 'REMOTE_TEST_ROLLBACK_OK';END $fn$`
+ sql`ALTER TABLE users ADD COLUMN public_id TEXT,ADD COLUMN name TEXT DEFAULT 'Test Company',ADD COLUMN gym_name TEXT DEFAULT 'Test Company'`,sql`ALTER TABLE members ADD COLUMN public_id TEXT`,sql`ALTER TABLE gym_locations ADD COLUMN name TEXT DEFAULT 'Default branch'`,...accountDDL,
+ sql`SELECT start_account_biometric_enrollment('website-member',1,1,1,'member',NULL,'ME')`,...websiteMember.claim,...websiteMember.result,
+ sql`INSERT INTO members(id,admin_id,location_id,status,joined,valid_from,valid_to,public_id) VALUES(102,1,10,'Active','2020-01-01','2020-01-01','2099-01-01','WRONG-ID')`,
+ sql`DO $fn$ BEGIN BEGIN PERFORM bind_biometric_enrollment('website-member','member',102,1,10,1);RAISE EXCEPTION 'Mismatched account ID accepted';EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'BIOMETRIC_ENROLLMENT_SCOPE' THEN RAISE;END IF;END;END $fn$`,
+ sql`UPDATE members SET public_id=(SELECT pin FROM biometric_enrollments WHERE token_hash='website-member') WHERE id=102`,sql`SELECT bind_biometric_enrollment('website-member','member',102,1,10,1)`,
+ sql`SELECT start_account_biometric_enrollment('website-manager',1,1,1,'staff',NULL,'MA')`,...websiteManager.claim,...websiteManager.result,
+ sql`INSERT INTO users(id,created_by,location_id,role,public_id) SELECT 103,1,10,'manager',pin FROM biometric_enrollments WHERE token_hash='website-manager'`,sql`SELECT bind_biometric_enrollment('website-manager','staff',103,1,10,1)`,
+ sql`SELECT start_account_biometric_enrollment('website-employee',1,1,1,'staff',NULL,'EM')`,...websiteEmployee.claim,...websiteEmployee.result,
+ sql`INSERT INTO users(id,created_by,location_id,role,public_id) SELECT 104,1,10,'supervisor',pin FROM biometric_enrollments WHERE token_hash='website-employee'`,sql`SELECT bind_biometric_enrollment('website-employee','staff',104,1,10,1)`,
+ sql`DO $fn$ BEGIN IF NOT EXISTS(SELECT 1 FROM biometric_mappings m JOIN members p ON p.id=m.member_id WHERE p.id=102 AND p.public_id=m.pin AND m.pin='ME-TEDE-01') OR NOT EXISTS(SELECT 1 FROM biometric_mappings m JOIN users u ON u.id=m.user_id WHERE u.id=103 AND u.public_id=m.pin AND m.pin='MA-TEDE-01') OR NOT EXISTS(SELECT 1 FROM biometric_mappings m JOIN users u ON u.id=m.user_id WHERE u.id=104 AND u.public_id=m.pin AND m.pin='EM-TEDE-01') THEN RAISE EXCEPTION 'Website/device IDs did not match';END IF;END $fn$`,
+ sql`DO $fn$ BEGIN IF NOT EXISTS(SELECT 1 FROM biometric_mappings WHERE user_id=101 AND pin='700004') OR (SELECT count(*) FROM biometric_name_updates)<>5 THEN RAISE EXCEPTION 'Staff mapping or names not queued';END IF;RAISE EXCEPTION 'REMOTE_TEST_ROLLBACK_OK';END $fn$`
 ]);throw Error('Test did not roll back');}catch(error){if(error.message?.includes('REMOTE_TEST_ROLLBACK_OK'))console.log('Remote enrollment PostgreSQL checks passed; all fixtures rolled back.');else{console.error('Remote enrollment database checks failed',{code:error.code,message:error.message});process.exitCode=1;}}

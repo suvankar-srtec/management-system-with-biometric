@@ -143,9 +143,10 @@ The member and employee forms now use remote enrollment for devices explicitly
 marked remote_enrollment_enabled after a successful hardware capability test.
 The company admin selects the branch; a sole assigned device is selected
 without another click. Member enrollment begins on Additional Info, while staff
-enrollment begins once the branch is selected. The server allocates a numeric
-terminal PIN from 700001 through 899999; this namespace must be reserved for
-application-managed users. PINs are never recycled, including abandoned forms.
+enrollment begins once the branch is selected. The server reserves the website account ID (ME for members, MA for managers,
+and EM for other employees) and enrolls that exact ID on the terminal. The saved
+account must use that reserved ID. IDs are never recycled, including abandoned
+forms. Older numeric enrollment jobs remain supported while in progress.
 
 The receiver receives only typed enrollment jobs, then obtains fresh cloud
 authorization immediately before sending each ENROLL_FP command. Closing the
@@ -163,3 +164,8 @@ before cancellation can leave an unlinked terminal user for operator review.
 
 Existing devices default to remote enrollment disabled. Only enable it after
 checking their remote enrollment behavior and no-overwrite flag semantics.
+
+The device also confirmed storage of the complete website-style test ID
+ME-TEST-99 on 2026-12-19. Its temporary name-only record was removed after
+verification. Diagnostic create/remove operations require testOnly=true and
+are limited to ME-TEST-xx, with no fingerprint enrollment involved.

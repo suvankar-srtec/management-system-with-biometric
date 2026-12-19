@@ -23,3 +23,7 @@ test('claim rechecks device capability, company/branch, active form and single d
 test('only a dispatched, timely device success verifies the bound ticket',async()=>{
  let calls=0;const sql=async(strings,...values)=>{const text=strings.join('?');if(++calls===1){assert.match(text,/j.device_id=/);assert.equal(values.at(-1),7);assert.match(text,/j.dispatched_at IS NOT NULL/);assert.match(text,/j.expires_at>now\(\)/);assert.match(text,/f.return_code=0/);assert.match(text,/t.pin=f.pin/);}else assert.deepEqual(values,[7]);return [];};assert.deepEqual(await syncRemoteEnrollments(sql,{id:7},[{id:job.id,returnCode:0}]),[]);
 });
+
+test('website User IDs are preserved exactly in enrollment commands',()=>{
+ const db=new DatabaseSync(':memory:');try{const store=remoteEnrollmentStore(db,'TEST'),websiteJob={...job,pin:'ME-DIDE-02'};store.receive([websiteJob]);assert.equal(store.dispatch(websiteJob),'C:1000000000:ENROLL_FP PIN=ME-DIDE-02\tFID=1\tRETRY=1\tOVERWRITE=2\n');for(const pin of ['MA-DIDE-01','EM-DIDE-01'])assert.equal(validateRemoteJob({...job,pin}).pin,pin);for(const pin of ['AD-DIDE-01','ME-DIDE-02\tFID=9','ME-DIDE-02\nDELETE'])assert.throws(()=>validateRemoteJob({...job,pin}));}finally{db.close();}
+});
