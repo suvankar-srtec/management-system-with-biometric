@@ -40,3 +40,11 @@ test('closing a form releases only its own unused enrollment',async()=>{
  const sql=async(strings,...values)=>{assert.match(strings.join('?'),/expires_at=now()/);assert.match(strings.join('?'),/used_at IS NULL/);assert.deepEqual(values.slice(1),[2,8,false,3]);return [];};
  assert.equal((await biometricEnrollmentApi(request({action:'cancel',token:'c'.repeat(64)}),{id:2,role:'manager',created_by:8,location_id:3},sql)).status,200);
 });
+
+test('remote enrollment start is scoped and does not accept a client-selected device User ID',async()=>{
+ const sql=async(strings,...values)=>{assert.match(strings.join('?'),/start_remote_biometric_enrollment/);assert.deepEqual(values.slice(1),[4,8,2,'staff',3]);return [{started:{pin:'700001'}}];};
+ assert.equal((await biometricEnrollmentApi(request({action:'remote',deviceId:4,kind:'staff',token:'b'.repeat(64),pin:'D101'}),{id:2,role:'manager',created_by:8,location_id:3},sql)).status,200);
+});
+test('remote cancellation and failure cannot turn the verification tick green',async()=>{
+ for(const return_code of [6,5,4,-1002]){let calls=0;const sql=async()=>++calls===1?[]:[{verified_at:null,expires_at:new Date(Date.now()+60000),enabled:true,remote_id:1000000000,command_expires_at:new Date(Date.now()+60000),return_code}];assert.equal((await biometricEnrollmentApi(request({action:'status',token:'c'.repeat(64)}),{id:8,role:'admin'},sql)).status,409);}
+});

@@ -1,0 +1,25 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {remoteEnrollmentStore} from '../scripts/biometric-remote-commands.mjs';
+import {validateRemoteJob,validateEnrollmentResults,claimRemoteEnrollment,syncRemoteEnrollments} from '../lib/biometric-remote-enrollment.mjs';
+const job={id:1000000000,pin:'700001',expiresAt:new Date(Date.now()+60000).toISOString()};
+test('remote job validation allows only reserved numeric IDs and bounded result metadata',()=>{
+ assert.deepEqual(validateRemoteJob(job),job);
+ for(const patch of [{id:1},{id:1900000000},{pin:'D101'},{pin:'700001\n'},{expiresAt:'bad'}])assert.throws(()=>validateRemoteJob({...job,...patch}));
+ assert.throws(()=>validateEnrollmentResults([{id:job.id,returnCode:'0'}]));assert.throws(()=>validateEnrollmentResults(Array(21).fill({id:job.id,returnCode:0})));
+});
+test('remote enrollment dispatch is one-shot across restarts and other device results cannot verify it',()=>{
+ const db=new DatabaseSync(':memory:');try{let store=remoteEnrollmentStore(db,'TEST');store.receive([job]);assert.equal(store.candidate().id,job.id);assert.equal(store.acknowledge(job.id,0),false);
+ assert.equal(store.dispatch(job),'C:1000000000:ENROLL_FP PIN=700001\tFID=1\tRETRY=1\tOVERWRITE=2\n');store=remoteEnrollmentStore(db,'TEST');assert.equal(store.candidate(),null);assert.equal(store.dispatch(job),null);
+ assert.equal(remoteEnrollmentStore(db,'OTHER').acknowledge(job.id,0),false);assert.equal(store.acknowledge(job.id,6),true);assert.deepEqual(store.results().map(row=>({...row})),[{id:job.id,returnCode:6}]);store.confirm([{id:job.id,returnCode:6}]);assert.deepEqual(store.results(),[]);
+ }finally{db.close();}
+});
+test('cancelled approvals and expired enrollment jobs are never sent',()=>{
+ const db=new DatabaseSync(':memory:');try{const store=remoteEnrollmentStore(db,'TEST');store.receive([job]);store.decline(job.id);assert.equal(store.candidate(),null);assert.deepEqual(store.results(),[]);store.receive([{...job,id:job.id+1,expiresAt:new Date(0).toISOString()}]);assert.equal(store.candidate(),null);assert.equal(store.results()[0].returnCode,-999);}finally{db.close();}
+});
+test('claim rechecks device capability, company/branch, active form and single dispatch',async()=>{
+ const sql=async(strings,...values)=>{const text=strings.join('?');assert.deepEqual(values,[job.id,7]);for(const pattern of [/d.remote_enrollment_enabled/,/t.admin_id=d.admin_id/,/t.location_id=d.location_id/,/t.expires_at>now\(\)/,/j.dispatched_at IS NULL/])assert.match(text,pattern);return [];};assert.equal(await claimRemoteEnrollment(sql,{id:7},job.id),null);
+});
+test('only a dispatched, timely device success verifies the bound ticket',async()=>{
+ let calls=0;const sql=async(strings,...values)=>{const text=strings.join('?');if(++calls===1){assert.match(text,/j.device_id=/);assert.equal(values.at(-1),7);assert.match(text,/j.dispatched_at IS NOT NULL/);assert.match(text,/j.expires_at>now\(\)/);assert.match(text,/f.return_code=0/);assert.match(text,/t.pin=f.pin/);}else assert.deepEqual(values,[7]);return [];};assert.deepEqual(await syncRemoteEnrollments(sql,{id:7},[{id:job.id,returnCode:0}]),[]);
+});

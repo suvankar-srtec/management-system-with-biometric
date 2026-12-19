@@ -136,3 +136,30 @@ state (queued). Requests are sent once and never automatically retried. Only
 command results and user-record existence are retained, without passwords or
 fingerprint templates. Remove the request and restart without that environment
 variable after testing. Other firmware may use different overwrite flags.
+
+## Automatic enrollment during account creation
+
+The member and employee forms now use remote enrollment for devices explicitly
+marked remote_enrollment_enabled after a successful hardware capability test.
+The company admin selects the branch; a sole assigned device is selected
+without another click. Member enrollment begins on Additional Info, while staff
+enrollment begins once the branch is selected. The server allocates a numeric
+terminal PIN from 700001 through 899999; this namespace must be reserved for
+application-managed users. PINs are never recycled, including abandoned forms.
+
+The receiver receives only typed enrollment jobs, then obtains fresh cloud
+authorization immediately before sending each ENROLL_FP command. Closing the
+form revokes that ticket. Jobs expire after two minutes and are sent once;
+receiver restart does not repeat an enrollment prompt. The device's Return=0
+confirms completed enrollment and turns the form green. Cancellation, duplicate
+fingerprint and quality errors remain unverified and show a retry message.
+Fingerprints remain on the terminal; the receiver discards template uploads.
+
+Saving the account consumes the verified ticket, creates the scoped PIN mapping
+and queues the name update in the same transaction. Enrollment does not itself
+mark attendance. Normal attendance scans after saving use the new mapping.
+Cancelling a form never deletes device fingerprints; an enrollment completed
+before cancellation can leave an unlinked terminal user for operator review.
+
+Existing devices default to remote enrollment disabled. Only enable it after
+checking their remote enrollment behavior and no-overwrite flag semantics.

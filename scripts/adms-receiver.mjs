@@ -52,7 +52,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     // No deletion commands or template requests. Never advance device stamps.
     return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=30\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nRealtime=1\nEncrypt=0\n`);
    }
-   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,cloud.nextNameCommand()||probe?.next()||'OK');
+   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,(await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next()||'OK');
    if(endpoint==='/iclock/devicecmd'&&['GET','POST'].includes(req.method)){
     let result=url.searchParams;
     if(req.method==='POST'){
@@ -64,6 +64,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     const id=Number(result.get('ID')),code=Number(result.get('Return'));
     if(!Number.isInteger(id)||id<1||id>2147483647||Math.abs(code)>1000000000)return send(400,'Invalid command result');
     if(probe?.acknowledge(id,code,result.get('CMD')))console.info('ADMS enrollment probe result',{id,code});
+    else if(result.get('CMD')==='ENROLL_FP'&&id>=1000000000&&id<1900000000&&cloud.acknowledgeEnrollmentCommand(id,code)){console.info('ADMS remote enrollment result',{id,code});void cloud.sync();}
     else if(cloud.acknowledgeNameCommand(id,code)){console.info('ADMS name update acknowledged',{id,code});void cloud.sync();}
     return send(200,'OK');
    }

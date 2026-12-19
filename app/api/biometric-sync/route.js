@@ -2,6 +2,7 @@ import {createHash,timingSafeEqual} from 'node:crypto';
 import {database} from '../../../lib/db';
 import {boundedJson,validatePunch} from '../../../lib/biometric-events.mjs';
 import {validateNameResults,syncDeviceNames} from '../../../lib/biometric-name-sync.mjs';
+import {validateEnrollmentResults,syncRemoteEnrollments,claimRemoteEnrollment} from '../../../lib/biometric-remote-enrollment.mjs';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -16,8 +17,9 @@ export async function POST(request){
   const digest=createHash('sha256').update(token).digest('hex');
   if(!device||!timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(device.token_hash,'hex')))return reply({error:'Invalid device credentials'},401);
   if(!device.allowed)return reply({error:'Organization access is disabled'},403);
-  let body,events,commandResults;
-  try{body=await boundedJson(request);if(!Array.isArray(body.events)||body.events.length>100)throw new Error('Send at most 100 events');events=body.events.map(validatePunch);commandResults=validateNameResults(body.commandResults);}catch(error){return reply({error:error.message},400);}
+  let body,events,commandResults,enrollmentResults;
+  try{body=await boundedJson(request);if(!Array.isArray(body.events)||body.events.length>100)throw new Error('Send at most 100 events');events=body.events.map(validatePunch);commandResults=validateNameResults(body.commandResults);enrollmentResults=validateEnrollmentResults(body.enrollmentResults);if(body.enrollmentClaim!==undefined&&(!Number.isInteger(body.enrollmentClaim)||body.enrollmentClaim<1000000000||body.enrollmentClaim>1899999999))throw Error('Invalid enrollment claim');}catch(error){return reply({error:error.message},400);}
+  if(body.enrollmentClaim!==undefined)return reply({enrollmentCommand:await claimRemoteEnrollment(sql,device,body.enrollmentClaim)});
   // All inserts commit before acknowledging durable cloud receipt. Retries use
   // the natural event key; a crash during projection cannot lose an event.
   const stored=await sql.transaction(events.map(e=>sql`INSERT INTO biometric_events(device_id,admin_id,location_id,pin,device_time,status,verify,workcode)
@@ -28,6 +30,7 @@ export async function POST(request){
   if(ids.length)await sql`SELECT process_biometric_event(id) FROM biometric_events WHERE id=ANY(${ids}::bigint[]) ORDER BY id`;
   await sql`UPDATE biometric_devices SET last_seen_at=now() WHERE id=${device.id}`;
   const nameUpdates=await syncDeviceNames(sql,device,commandResults);
-  return reply({stored:events.length,nameUpdates,commandResultsAccepted:true});
+  const enrollmentCommands=await syncRemoteEnrollments(sql,device,enrollmentResults);
+  return reply({stored:events.length,nameUpdates,commandResultsAccepted:true,enrollmentCommands,enrollmentResultsAccepted:true});
  }catch(error){console.error('Biometric sync failed',{code:error.code||'SYNC_FAILED'});return reply({error:'Attendance sync unavailable; keep local records and retry'},503);}
 }

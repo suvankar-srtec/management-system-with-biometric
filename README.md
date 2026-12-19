@@ -180,3 +180,8 @@ For an existing database, run `node scripts/migrate-plan-categories.mjs` with th
 Shared phone numbers and email addresses are supported across organizations and locations. Each account keeps its own User ID, permissions, membership and password. Shared-contact login and password recovery require the exact User ID. Deploy the updated backend before running `node scripts/migrate-shared-contacts.mjs` against the existing database; the migration removes global phone uniqueness without deleting accounts. Rebuild the Android app to include the recovery User ID field.
 
 Plan Info supports a fixed plan amount and a rupee discount. The discount reduces the plan charge before add-ons; received payments are never rewritten, and edits cannot lower the total below the paid amount. The + Add field button repeats the full Plan Info row. The primary plan comes from the catalog; added rows use a manually entered plan name, amount and rupee discount, plus a 1, 3, 6 or 12 month duration dropdown. Dates are calculated using calendar months. Up to 20 rows are supported. Registration creates one combined charge and bill with each selected plan itemized; add-ons are charged once. Saved rows reappear when editing the member. Before deploying this update to another database, run `node scripts/migrate-plan-discount.mjs` using that database's existing DATABASE_URL. This additive migration preserves existing account and payment records.
+
+For the tested eSSL X2008, creating a member or employee can open fingerprint
+enrollment automatically. No terminal user creation or typed device ID is
+required. Device-confirmed enrollment turns the form green; saving links the
+account and queues the display name. Remote enrollment is capability-gated.

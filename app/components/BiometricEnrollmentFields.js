@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import {requestApi} from '../../lib/api-client.mjs';
 import styles from './BiometricEnrollmentFields.module.css';
 const cancel=token=>fetch('/api/biometric-enrollment',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',token}),keepalive:true}).catch(()=>{});
-export default function BiometricEnrollmentFields({kind,locationId,locationName,onStateChange,disabled=false}){
+export default function BiometricEnrollmentFields({kind,locationId,locationName,onStateChange,disabled=false,active=true}){
  const [devices,setDevices]=useState([]),[deviceId,setDeviceId]=useState(''),[token,setToken]=useState(''),[status,setStatus]=useState('idle'),[error,setError]=useState(''),[loading,setLoading]=useState(false),[requesting,setRequesting]=useState(false),[retry,setRetry]=useState(0),[attempt,setAttempt]=useState(0);
  useEffect(()=>{
   setToken('');setStatus('idle');setError('');setDevices([]);setDeviceId('');setLoading(false);setRequesting(false);
@@ -13,16 +13,20 @@ export default function BiometricEnrollmentFields({kind,locationId,locationName,
   return()=>controller.abort();
  },[locationId,locationName,retry]);
  useEffect(()=>{onStateChange?.({required:devices.length>0,verified:status==='verified',loading:loading||requesting,error:!!error});},[devices.length,status,loading,requesting,error,onStateChange]);
+ const remote=devices.find(device=>String(device.id)===deviceId)?.remote_enrollment_enabled===true;
+ const startReady=active||!!token;
  useEffect(()=>{
-  if(!deviceId||disabled)return;
-  let active=true,started=false;
+  if(!deviceId||disabled||!startReady)return;
+  let active=true;
   const ticket=Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');
+  const abandon=()=>{active=false;void cancel(ticket);};
+  window.addEventListener('pagehide',abandon);
   setToken('');setStatus('idle');setError('');setRequesting(true);
-  requestApi('biometric-enrollment','POST',{action:'automatic',deviceId:Number(deviceId),kind,token:ticket},{silent:true}).then(result=>{started=true;if(active){setToken(result.token);setStatus('waiting');}else void cancel(ticket);}).catch(error=>{if(active)setError(error.message);}).finally(()=>{if(active)setRequesting(false);});
-  return()=>{active=false;if(started)void cancel(ticket);};
- },[deviceId,kind,attempt]);
+  requestApi('biometric-enrollment','POST',{action:remote?'remote':'automatic',deviceId:Number(deviceId),kind,token:ticket},{silent:true}).then(result=>{if(active){setToken(result.token);setStatus('waiting');}else void cancel(ticket);}).catch(error=>{if(active)setError(error.message);}).finally(()=>{if(active)setRequesting(false);});
+  return()=>{window.removeEventListener('pagehide',abandon);abandon();};
+ },[deviceId,kind,attempt,startReady,remote]);
  useEffect(()=>{
-  if(!token||status!=='waiting')return;let active=true,pending=false;
+  if(!token||!['waiting','enrolling'].includes(status))return;let active=true,pending=false;
   async function poll(){if(pending||document.hidden)return;pending=true;try{const result=await requestApi('biometric-enrollment','POST',{action:'status',token},{silent:true});if(active){setStatus(result.status);setError('');}}catch(error){if(active){setError(error.message);if(error.status===409){setStatus('expired');setToken('');}}}finally{pending=false;}}
   void poll();const timer=setInterval(poll,2000);return()=>{active=false;clearInterval(timer);};
  },[token,status]);
@@ -34,7 +38,7 @@ export default function BiometricEnrollmentFields({kind,locationId,locationName,
   {devices.length>1&&<label>Device<select value={deviceId} disabled={disabled} onChange={e=>setDeviceId(e.target.value)}><option value="">Select device</option>{devices.map(device=><option key={device.id} value={device.id}>{device.name}</option>)}</select></label>}
   {!!deviceId&&<div className={styles.scan} role="status" aria-live="polite">
    <span className={verified?styles.tick:styles.fingerprint} aria-hidden="true">{verified?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m5 12 4 4L19 6"/></svg>:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 16v-5a4 4 0 0 1 8 0v4M5 14v-3a7 7 0 0 1 14 0v3M11 21c1-3 1-6 1-10M7 20c1-2 1-4 1-4M16 19c0-1 0-2 0-3M3 9a9 9 0 0 1 18 0"/></svg>}</span>
-   <div><strong className={verified?styles.verified:''}>{verified?'Fingerprint verified':requesting?'Getting ready...':'Scan your fingerprint on the device'}</strong><p>{verified?'User ID captured. Your account will be linked when you save.':devices.find(device=>String(device.id)===deviceId)?.name}</p></div>
+   <div><strong className={verified?styles.verified:''}>{verified?'Fingerprint verified':error?'Enrollment needs attention':requesting?'Getting ready...':remote?(status==='enrolling'?'Place your finger on the device':'Preparing the device...'):'Scan your fingerprint on the device'}</strong><p>{verified?'Your fingerprint is ready. Save to link your account.':remote&&status==='enrolling'?'Follow the device prompts to capture your finger.':devices.find(device=>String(device.id)===deviceId)?.name}</p></div>
   </div>}
   {error&&<p className={styles.error} role="alert">{error} <button type="button" className="secondary" disabled={disabled||loading||requesting} onClick={()=>!devices.length?setRetry(n=>n+1):setAttempt(n=>n+1)}>Retry</button></p>}
   <input type="hidden" name="biometricEnrollmentToken" value={verified?token:''}/>

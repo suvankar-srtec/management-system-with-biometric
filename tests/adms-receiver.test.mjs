@@ -56,3 +56,15 @@ test('receiver relays only name updates and forwards the real device result to c
   assert.equal(acknowledged,true);assert.equal(await(await fetch(base+'/iclock/getrequest?SN=TEST')).text(),'OK');
  }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
 });
+
+test('receiver obtains live approval, sends enrollment once and accepts only ENROLL_FP completion',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-remote-')),configPath=join(directory,'config.json');writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'TEST',token:'a'.repeat(64)}));
+ const job={id:1000000000,pin:'700001',expiresAt:new Date(Date.now()+60000).toISOString()};let claimed=false,completed=false;
+ const server=createReceiver({serial:'TEST',databasePath:join(directory,'attendance.sqlite'),configPath,cloudInterval:20,cloudFetcher:async(url,options)=>{const body=JSON.parse(options.body);if(body.enrollmentClaim){assert.equal(body.enrollmentClaim,job.id);assert.equal(claimed,false);claimed=true;return Response.json({enrollmentCommand:job});}if(body.enrollmentResults?.some(row=>row.id===job.id&&row.returnCode===0))completed=true;return Response.json({stored:body.events.length,enrollmentCommands:claimed?[]:[job],enrollmentResultsAccepted:true});}});
+ try{server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;let command='';const until=Date.now()+3000;while(Date.now()<until){command=await(await fetch(base+'/iclock/getrequest?SN=TEST')).text();if(command.includes('ENROLL_FP'))break;await new Promise(resolve=>setTimeout(resolve,25));}
+ assert.equal(command,'C:1000000000:ENROLL_FP PIN=700001\tFID=1\tRETRY=1\tOVERWRITE=2\n');assert.equal(await(await fetch(base+'/iclock/getrequest?SN=TEST')).text(),'OK');
+ await fetch(base+'/iclock/devicecmd?SN=TEST',{method:'POST',body:'ID=1000000000&Return=0&CMD=DATA'});assert.equal(completed,false);
+ await fetch(base+'/iclock/devicecmd?SN=TEST',{method:'POST',body:'ID=1000000000&Return=0&CMD=ENROLL_FP'});
+ for(let i=0;i<30&&!completed;i++)await new Promise(resolve=>setTimeout(resolve,25));assert.equal(completed,true);
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});
