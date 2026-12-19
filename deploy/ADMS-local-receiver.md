@@ -58,8 +58,17 @@ times are kept verbatim until timezone and check-in/out rules are configured.
 
 Mappings and device ownership cannot be silently reassigned. Register a new
 device configuration only with an explicit migration plan if ownership changes.
+One device supports all company user types: the company admin, managers,
+supervisors, trainers, other employee designations and members. Give every
+person a unique User ID on the terminal and map it to their existing account.
+There is no separate device per role.
+
 Only active, non-archived members with valid membership on the terminal's date
-are marked Present. Staff must still belong to the assigned organization/branch.
+are marked Present. Employees must still belong to the device's assigned
+organization and branch. The owning company admin can be explicitly linked to
+the device's branch; if that admin has a branch assignment, it must match.
+Other companies' admins and the platform superadmin are not company attendance
+targets. The attendance report identifies the company admin and trainer roles.
 The initial timezone is Asia/Kolkata. Future timestamps are held pending.
 The earliest/latest scans at least 60 seconds apart populate the existing timing
 report; those scans do not prove door entry or exit. QR attendance remains valid.

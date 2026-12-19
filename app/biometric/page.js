@@ -18,7 +18,7 @@ export default function BiometricSetup(){
  const selected=data?.devices.find(row=>String(row.id)===device);
  function download(){const url=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='cloud-config.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  return <main className={styles.page}>
-  <header><a href="/">← Dashboard</a><h1>Biometric attendance</h1><p>Register a device, link its User IDs to people, and review attendance delivery.</p></header>
+  <header><a href="/">← Dashboard</a><h1>Biometric attendance</h1><p>One device for your branch: company admin, managers, supervisors, trainers, employees and members.</p></header>
   {error&&<p role="alert" className={styles.error}>{error}. Sign in as an organization admin or superadmin if needed.</p>}
   {message&&<p role="status">{message}</p>}
   {data&&<>
@@ -37,11 +37,11 @@ export default function BiometricSetup(){
      <button disabled={busy} onClick={()=>void save({action:'reprocess',deviceId:device})}>Process pending events</button></>}
    </section>
    {selected&&<>
-    <section><h2>Link device User ID</h2><p>Use the exact User ID enrolled on the terminal, including any letters. Links are permanent to protect attendance history. Only accounts in this device’s organization and branch appear.</p>
-     <label>Find member or staff<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or registration number"/></label>
+    <section><h2>Link a company user</h2><p>Use the exact User ID enrolled on the terminal, including any letters. Choose any member or employee assigned to this branch, or explicitly link the company admin here. Each person needs their own unique device User ID. Links are permanent to protect attendance history.</p>
+     <label>Find company user<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or registration number"/></label>
      <form onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget),[kind,personId]=String(form.get('person')).split(':');void save({action:'map',deviceId:device,pin:String(form.get('pin')).trim(),kind,personId});}}>
       <label>Device User ID<input name="pin" required maxLength={64}/></label>
-      <label>Member or staff<select name="person" required defaultValue=""><option value="">Select account</option>{data.people.map(row=><option key={row.kind+row.id} value={row.kind+':'+row.id}>{row.name} · {row.public_id} · {row.kind}</option>)}</select></label>
+      <label>Company user<select name="person" required defaultValue=""><option value="">Select account</option>{data.people.map(row=><option key={row.kind+row.id} value={row.kind+':'+row.id}>{row.name} · {row.public_id} · {row.role_name||row.kind}</option>)}</select></label>
       <button disabled={busy}>Save link and process pending events</button>
      </form>
      <ul>{data.mappings.map(row=><li key={row.pin}>Device {row.pin} → {row.name} ({row.public_id})</li>)}</ul>

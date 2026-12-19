@@ -25,3 +25,33 @@ test('cross-origin writes cannot change devices',async()=>{
  const request=new Request('https://app.example/api/biometric-admin',{method:'POST',headers:{'Content-Type':'application/json','Origin':'https://other.example'},body:'{}'});
  assert.equal((await biometricAdminApi(request,{id:8,role:'admin'},()=>{throw new Error('Must not query');})).status,403);
 });
+
+test('one device lists every company user type while retaining branch and ownership filters',async()=>{
+ const people=[['Company admin','staff'],['Manager','staff'],['Supervisor','staff'],['Trainer','staff'],['Member','member']].map(([role_name,kind],index)=>({id:index+1,name:role_name,role_name,kind}));
+ const sql=async(strings,...values)=>{const query=strings.join('?');
+  if(query.includes("FROM users WHERE role='admin'"))return [{id:8}];
+  if(query.includes('SELECT l.id,l.name'))return [{id:3,admin_id:8}];
+  if(query.includes('SELECT id,serial,name'))return [{id:4,admin_id:8,location_id:3}];
+  if(query.includes(' AS role_name')){
+   assert.match(query,/u.role='admin' AND u.id=\?/);assert.match(query,/u.location_id IS NULL OR u.location_id=\?/);
+   assert.match(query,/u.created_by=\? AND u.location_id=\?/);assert.match(query,/COALESCE\(er.name/);assert.ok(values.includes(8));assert.ok(values.includes(3));return people;
+  }
+  return [];
+ };
+ const response=await biometricAdminApi(new Request('https://app.example/api/biometric-admin?device=4'),{id:8,role:'admin'},sql);
+ assert.equal(response.status,200);assert.deepEqual((await response.json()).people,people);
+});
+
+test('company admin link is explicitly limited to the device owner and its branch',async()=>{
+ let queries=0;const sql=async(strings,...values)=>{
+  const query=strings.join('?');queries++;
+  if(queries===1)return [{id:4,admin_id:8,location_id:3}];
+  if(query.includes('INSERT INTO biometric_mappings')){
+   assert.match(query,/role='admin' AND id=\?/);assert.match(query,/location_id IS NULL OR location_id=\?/);assert.match(query,/role IN \('manager','supervisor'\) AND created_by=\? AND location_id=\?/);
+   assert.ok(values.includes(8));assert.ok(values.includes(3));return [{pin:'OWNER'}];
+  }
+  return [];
+ };
+ const response=await biometricAdminApi(post({action:'map',deviceId:4,pin:'OWNER',personId:8,kind:'staff'}),{id:8,role:'admin'},sql);
+ assert.equal(response.status,200);assert.equal((await response.json()).saved,true);
+});

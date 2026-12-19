@@ -47,8 +47,11 @@ export async function ensureBiometricSchema(sql){
       THEN GREATEST(COALESCE(attendance.last_out_at,attendance.first_in_at,excluded.first_in_at),excluded.first_in_at) ELSE attendance.last_out_at END,updated_at=now();
    ELSE
     INSERT INTO staff_attendance(user_id,admin_id,location_id,attended_on,marked_by,source,first_in_at)
-    SELECT id,created_by,location_id,day,d.admin_id,'biometric',t FROM users
-    WHERE id=m.user_id AND created_by=d.admin_id AND location_id=d.location_id AND archived_at IS NULL AND role IN ('manager','supervisor') AND gym_account_enabled(id)
+    SELECT id,d.admin_id,d.location_id,day,d.admin_id,'biometric',t FROM users
+    WHERE id=m.user_id AND archived_at IS NULL AND gym_account_enabled(id) AND (
+     role='admin' AND id=d.admin_id AND (location_id IS NULL OR location_id=d.location_id)
+     OR role IN ('manager','supervisor') AND created_by=d.admin_id AND location_id=d.location_id
+    )
     ON CONFLICT(user_id,attended_on) DO UPDATE SET
      first_in_at=LEAST(staff_attendance.first_in_at,excluded.first_in_at),
      last_out_at=CASE WHEN GREATEST(COALESCE(staff_attendance.last_out_at,staff_attendance.first_in_at),excluded.first_in_at)-LEAST(staff_attendance.first_in_at,excluded.first_in_at)>=interval '60 seconds'

@@ -38,3 +38,13 @@ test('admin report starts member and employee reads before either finishes',asyn
  pending.forEach(resolve=>resolve([]));
  assert.deepEqual(await (await result).json(),[]);
 });
+
+test('company report includes its admin and labels trainer attendance',async()=>{
+ const sql=async(strings,...values)=>{
+  const query=strings.join('?');if(!query.includes('staff_attendance'))return [];
+  assert.match(query,/u.role='admin' AND u.id=a.admin_id/);assert.match(query,/lower\(er.name\)='trainer'/);assert.match(query,/er.admin_id=a.admin_id/);assert.equal(values[0],8);
+  return [{id:1,staffRecordId:8,role:'admin',roleName:'Company admin',name:'Owner',date:'2026-11-06'},{id:2,staffRecordId:9,role:'trainer',roleName:'Trainer',name:'Trainer',date:'2026-11-06'}];
+ };
+ const response=await gymTimeReport(request('?from=2026-11-01&to=2026-11-06'),{role:'admin',id:8},sql);
+ const rows=await response.json();assert.equal(rows.length,2);assert.deepEqual(new Set(rows.map(row=>row.role)),new Set(['admin','trainer']));
+});

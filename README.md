@@ -8,6 +8,9 @@ cloud event status. Run `node scripts/migrate-biometric.mjs` on an existing
 database before deploying. See [local receiver setup](deploy/ADMS-local-receiver.md)
 for device settings, private receiver configuration, retries and VPS migration.
 Biometric punches supplement QR attendance; fingerprint templates stay on the device.
+One registered device can serve the company admin and all member/employee types
+in its assigned branch. Each person needs a separate terminal User ID mapping;
+staff from other branches and accounts from other companies remain excluded.
 
 Requires Node.js 26, matching package.json. Accounts, members, sessions and login rate limits use PostgreSQL. The old SQLite backup in `data/` is preserved locally and is not used by the app.
 

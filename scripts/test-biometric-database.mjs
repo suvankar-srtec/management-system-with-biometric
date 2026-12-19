@@ -20,7 +20,7 @@ try{
   sql`CREATE FUNCTION gym_subscription_active(INTEGER) RETURNS BOOLEAN LANGUAGE SQL AS 'SELECT TRUE'`,
   sql`CREATE FUNCTION gym_account_enabled(INTEGER) RETURNS BOOLEAN LANGUAGE SQL AS 'SELECT TRUE'`,
   ...ddl,
-  sql`INSERT INTO users VALUES(1,NULL,NULL,'admin',NULL),(2,1,10,'supervisor',NULL)`,
+  sql`INSERT INTO users VALUES(1,NULL,NULL,'admin',NULL),(2,1,10,'supervisor',NULL),(3,NULL,NULL,'admin',NULL),(4,1,10,'manager',NULL),(8,1,10,'supervisor',NULL),(9,1,11,'supervisor',NULL),(10,NULL,NULL,'superadmin',NULL)`,
   sql`INSERT INTO gym_locations VALUES(10,1),(11,1)`,
   sql`INSERT INTO members VALUES(5,1,10,NULL,'Active','2020-01-01','2020-01-01','2099-01-01'),(6,1,11,NULL,'Active','2020-01-01','2020-01-01','2099-01-01'),(7,1,10,NULL,'Inactive','2020-01-01','2020-01-01','2099-01-01')`,
   sql`INSERT INTO biometric_devices(serial,name,admin_id,location_id,token_hash) VALUES('TEST','Test',1,10,'hash')`,
@@ -40,7 +40,16 @@ try{
   sql`INSERT INTO biometric_mappings(device_id,pin,admin_id,location_id,member_id,user_id) VALUES(1,'99',1,10,NULL,1)`,
   sql`SELECT process_biometric_event(id) FROM biometric_events WHERE pin='99'`,
   sql`DO $fn$ BEGIN
-   IF NOT EXISTS(SELECT 1 FROM biometric_events WHERE pin='99' AND result='Ineligible or assignment changed') THEN RAISE EXCEPTION 'Admin incorrectly treated as staff';END IF;
+   IF NOT EXISTS(SELECT 1 FROM biometric_events WHERE pin='99' AND result='Applied') THEN RAISE EXCEPTION 'Company admin attendance missing';END IF;
+   IF NOT EXISTS(SELECT 1 FROM staff_attendance WHERE user_id=1 AND admin_id=1 AND location_id=10) THEN RAISE EXCEPTION 'Company admin branch attribution incorrect';END IF;
+  END $fn$`
+  ,sql`INSERT INTO biometric_mappings(device_id,pin,admin_id,location_id,member_id,user_id) VALUES(1,'manager',1,10,NULL,4),(1,'trainer',1,10,NULL,8),(1,'foreignadmin',1,10,NULL,3),(1,'otherbranch',1,10,NULL,9),(1,'platform',1,10,NULL,10)`
+  ,sql`INSERT INTO biometric_events(device_id,admin_id,location_id,pin,device_time,status,verify,workcode) VALUES(1,1,10,'manager','2020-12-19 12:00:00','0','1','0'),(1,1,10,'trainer','2020-12-19 12:00:00','0','1','0'),(1,1,10,'foreignadmin','2020-12-19 12:00:00','0','1','0'),(1,1,10,'otherbranch','2020-12-19 12:00:00','0','1','0'),(1,1,10,'platform','2020-12-19 12:00:00','0','1','0')`
+  ,sql`SELECT process_biometric_event(id) FROM biometric_events ORDER BY id`
+  ,sql`DO $fn$ BEGIN
+   IF (SELECT count(*) FROM staff_attendance)<>4 THEN RAISE EXCEPTION 'Unexpected company user attendance';END IF;
+   IF NOT EXISTS(SELECT 1 FROM staff_attendance WHERE user_id=4) OR NOT EXISTS(SELECT 1 FROM staff_attendance WHERE user_id=8) THEN RAISE EXCEPTION 'Manager or trainer attendance missing';END IF;
+   IF EXISTS(SELECT 1 FROM staff_attendance WHERE user_id IN (3,9,10)) THEN RAISE EXCEPTION 'Foreign company, other branch or platform account accepted';END IF;
    RAISE EXCEPTION 'BIOMETRIC_TEST_ROLLBACK_OK';
   END $fn$`
  ]);
