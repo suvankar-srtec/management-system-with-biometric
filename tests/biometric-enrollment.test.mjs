@@ -27,7 +27,7 @@ test('expired verification and cross-origin requests cannot be used',async()=>{
 });
 
 test('automatic enrollment uses a scoped exclusive device lease without a typed PIN',async()=>{
- const sql=async(strings,...values)=>{assert.match(strings.join('?'),/start_automatic_biometric_enrollment/);assert.deepEqual(values.slice(1),[4,8,2,'member',3]);return [{started:true}];};
+ const sql=async(strings,...values)=>{assert.match(strings.join('?'),/start_automatic_biometric_enrollment/);assert.deepEqual(values.slice(1,6),[4,8,2,'member',3]);return [{started:true}];};
  const response=await biometricEnrollmentApi(request({action:'automatic',deviceId:4,kind:'member',token:'b'.repeat(64)}),{id:2,role:'manager',created_by:8,location_id:3},sql);
  assert.equal(response.status,200);assert.equal((await response.json()).status,'waiting');
  const busy=await biometricEnrollmentApi(request({action:'automatic',deviceId:4,kind:'staff',token:'b'.repeat(64)}),{id:8,role:'admin'},async()=>[{started:false}]);assert.equal(busy.status,409);
@@ -53,3 +53,5 @@ test('remote enrollment reserves the correct website ID prefix for each account 
  for(const [kind,prefix] of [['member','ME'],['staff','MA'],['staff','EM']]){const sql=async(strings,...values)=>{assert.match(strings.join('?'),/start_account_biometric_enrollment/);assert.equal(values.at(-1),prefix);return [{started:{pin:prefix+'-TEST-01'}}];};const response=await biometricEnrollmentApi(request({action:'remote',deviceId:4,kind,accountPrefix:prefix,token:'b'.repeat(64)}),{id:8,role:'admin'},sql);assert.equal((await response.json()).userId,prefix+'-TEST-01');}
  for(const [kind,prefix] of [['member','MA'],['staff','ME'],['staff','AD']])assert.equal((await biometricEnrollmentApi(request({action:'remote',deviceId:4,kind,accountPrefix:prefix,token:'b'.repeat(64)}),{id:8,role:'admin'},()=>{throw Error('Must not query');})).status,400);
 });
+
+test('old scan-only clients are directed to refresh for enrollment-capable devices',async()=>{const response=await biometricEnrollmentApi(request({action:'automatic',deviceId:4,kind:'member',token:'a'.repeat(64)}),{id:8,role:'admin'},async()=>[{started:false,remote_required:true}]);assert.equal(response.status,409);assert.match((await response.json()).error,/Refresh the page/);});
