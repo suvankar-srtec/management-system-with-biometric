@@ -74,6 +74,7 @@ try{
   ,sql`WITH created AS (INSERT INTO members VALUES(23,1,10,NULL,'Active','2020-01-01','2020-01-01','2099-01-01') RETURNING id) SELECT bind_biometric_enrollment(${automaticHash},'member',id,1,10,1) FROM created`
   ,sql`DO $fn$ BEGIN IF NOT EXISTS(SELECT 1 FROM biometric_mappings WHERE member_id=23 AND pin='auto-captured') THEN RAISE EXCEPTION 'Automatic mapping failed';END IF;END $fn$`
   ,sql`DO $fn$ DECLARE matched JSONB;BEGIN
+   IF (SELECT count(*) FROM biometric_name_updates)<>(SELECT count(*) FROM biometric_mappings) THEN RAISE EXCEPTION 'Saved mappings did not queue display names';END IF;
    IF NOT EXISTS(SELECT 1 FROM biometric_mappings WHERE pin='new-member' AND member_id=20) OR NOT EXISTS(SELECT 1 FROM biometric_mappings WHERE pin='new-staff' AND user_id=21) THEN RAISE EXCEPTION 'Account creation did not link verified fingerprints';END IF;
    IF NOT EXISTS(SELECT 1 FROM attendance WHERE member_id=20) OR NOT EXISTS(SELECT 1 FROM staff_attendance WHERE user_id=21) THEN RAISE EXCEPTION 'Verified scan was not projected';END IF;
    BEGIN PERFORM bind_biometric_enrollment('ticket-member','member',20,1,10,1);RAISE EXCEPTION 'Replay accepted';EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'BIOMETRIC_ENROLLMENT_EXPIRED' THEN RAISE;END IF;END;

@@ -34,9 +34,18 @@ punches counts locally stored events. cloudSync shows configuration, pending
 records, last successful synchronization and the last error. The workstation
 must stay on.
 
-Only ATTLOG uploads are accepted. Other tables, including enrollment/templates,
-are rejected. No device commands, deletions or clock changes are issued. Device
-times are kept verbatim until timezone and check-in/out rules are configured.
+Only ATTLOG uploads are stored. OPERLOG notifications are acknowledged and
+discarded so enrollment notifications do not block attendance uploads. No
+fingerprint templates are retained. Device times are kept verbatim locally.
+
+After a verified account is saved, its linked terminal User ID receives a
+name-only `DATA UPDATE USERINFO` command. Password, privilege, card, fingerprint,
+group and access-time fields are omitted. Device display names are limited to
+24 UTF-8 bytes. The queue survives receiver restarts, retries unacknowledged
+commands up to five times, and reports actual device return codes to the cloud.
+Superadmin sees Name sync pending, Name synced, or Name sync failed on the
+mapping list. A successful HTTP delivery alone does not mean the device applied
+the name. Existing linked accounts are queued once during migration as well.
 
 ## Connect cloud attendance
 
@@ -73,7 +82,7 @@ templates are transferred to the application.
 
 1. Run `node scripts/migrate-biometric.mjs` against the same DATABASE_URL used
    by the deployed app. New installations include this in db:setup.
-2. Sign in as an organization admin or superadmin and open `/biometric` (also
+2. Sign in as superadmin and open `/biometric` (also
    linked from the account menu). Create the organization/branch and accounts
    from the dashboard first if none exist.
 3. Register the device using its exact serial, organization and branch.

@@ -45,7 +45,7 @@ export default function BiometricSetup(){
       <label>Company user<select name="person" required defaultValue=""><option value="">Select account</option>{data.people.map(row=><option key={row.kind+row.id} value={row.kind+':'+row.id}>{row.name} · {row.public_id} · {row.role_name||row.kind}</option>)}</select></label>
       <button disabled={busy}>Save link and process pending events</button>
      </form>
-     <ul>{data.mappings.map(row=><li key={row.pin}>Device {row.pin} → {row.name} ({row.public_id})</li>)}</ul>
+     <ul>{data.mappings.map(row=><li key={row.pin}>Device {row.pin} → {row.name} ({row.public_id}) · {row.name_sync_status==='synced'?'Name synced':row.name_sync_status==='failed'?'Name sync failed ('+row.name_sync_code+')':'Name sync pending'}</li>)}</ul>
     </section>
     <section><h2>Recent events</h2><p>Times shown are terminal times in India. “Applied” means attendance was recorded. Unmapped events wait for a link; ineligible accounts do not become Present. Repeated daily scans show the earliest and latest scan, not verified entry/exit direction.</p>
      <div className={styles.table}><table><thead><tr><th>Device User ID</th><th>Terminal time</th><th>Result</th></tr></thead><tbody>{data.events.map(row=><tr key={row.id}><td>{row.pin}</td><td>{row.device_time}</td><td>{row.result}</td></tr>)}</tbody></table></div>

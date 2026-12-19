@@ -1,4 +1,5 @@
 import {ensureBiometricEnrollmentSchema} from './biometric-enrollment-schema.mjs';
+import {ensureBiometricNameSchema} from './biometric-name-schema.mjs';
 export async function ensureBiometricSchema(sql){
  await sql.transaction([
   sql`CREATE TABLE IF NOT EXISTS biometric_devices(
@@ -74,4 +75,5 @@ export async function ensureBiometricSchema(sql){
   END $fn$`
  ]);
  await ensureBiometricEnrollmentSchema(sql);
+ await ensureBiometricNameSchema(sql);
 }

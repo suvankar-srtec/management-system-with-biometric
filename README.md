@@ -2,12 +2,14 @@
 
 ## Biometric attendance
 
-The `/biometric` setup page (organization admin/superadmin account menu) registers
+The `/biometric` setup page (superadmin account menu) registers
 ADMS receivers, links terminal User IDs to existing members or staff, and shows
 cloud event status. Run `node scripts/migrate-biometric.mjs` on an existing
 database before deploying. See [local receiver setup](deploy/ADMS-local-receiver.md)
 for device settings, private receiver configuration, retries and VPS migration.
 Biometric punches supplement QR attendance; fingerprint templates stay on the device.
+Saving a verified account automatically queues its name for the linked device
+User ID. Device acknowledgements determine the name-sync status.
 One registered device can serve the company admin and all member/employee types
 in its assigned branch. Each person needs a separate terminal User ID mapping;
 staff from other branches and accounts from other companies remain excluded.

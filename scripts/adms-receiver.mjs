@@ -5,7 +5,7 @@ import {dirname, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {startCloudSync} from './biometric-cloud-sync.mjs';
 
-export function createReceiver({serial, databasePath,configPath=resolve('data/biometric/cloud-config.json')}) {
+export function createReceiver({serial, databasePath,configPath=resolve('data/biometric/cloud-config.json'),cloudFetcher=fetch,cloudInterval=15000}) {
  if(!/^[A-Za-z0-9_-]{1,64}$/.test(serial||''))throw new Error('Set ADMS_DEVICE_SERIAL to the device serial number');
  mkdirSync(dirname(databasePath),{recursive:true});
  const db=new DatabaseSync(databasePath);
@@ -16,7 +16,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  workcode TEXT NOT NULL, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE(serial,pin,device_time,status,verify,workcode));`);
  const insert=db.prepare('INSERT OR IGNORE INTO punches(serial,pin,device_time,status,verify,workcode) VALUES(?,?,?,?,?,?)');
- const cloud=startCloudSync(db,{serial,configPath});
+ const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval});
  let lastContact=null;
  const server=http.createServer(async(req,res)=>{
   const send=(status,text)=>{res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});res.end(text);};
@@ -50,7 +50,20 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     // No deletion commands or template requests. Never advance device stamps.
     return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=30\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nRealtime=1\nEncrypt=0\n`);
    }
-   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,'OK');
+   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,cloud.nextNameCommand()||'OK');
+   if(endpoint==='/iclock/devicecmd'&&['GET','POST'].includes(req.method)){
+    let result=url.searchParams;
+    if(req.method==='POST'){
+     let size=0;const chunks=[];
+     for await(const chunk of req){size+=chunk.length;if(size>8192)return send(413,'Result too large');chunks.push(chunk);}
+     result=new URLSearchParams(Buffer.concat(chunks).toString('utf8').trim());
+    }
+    if(!/^\d{1,10}$/.test(result.get('ID')||'')||! /^-?\d{1,10}$/.test(result.get('Return')||''))return send(400,'Invalid command result');
+    const id=Number(result.get('ID')),code=Number(result.get('Return'));
+    if(!Number.isInteger(id)||id<1||id>2147483647||Math.abs(code)>1000000000)return send(400,'Invalid command result');
+    if(cloud.acknowledgeNameCommand(id,code)){console.info('ADMS name update acknowledged',{id,code});void cloud.sync();}
+    return send(200,'OK');
+   }
    if(req.method!=='POST'||endpoint!=='/iclock/cdata')return send(405,'Unsupported request');
    if(table==='OPERLOG'){
     // Firmware queues user/enrollment operations ahead of attendance. Drain and
