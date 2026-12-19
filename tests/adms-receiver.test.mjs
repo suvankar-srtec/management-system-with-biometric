@@ -14,8 +14,13 @@ test('receiver stores attendance durably, deduplicates retries and rejects unsup
  const stop=()=>new Promise(resolve=>server.close(resolve));
  try{
   let base=await start();
+  const discovery=()=>fetch(base+'/discovery',{headers:{Origin:'https://srtecbiometric.vercel.app'}});
+  assert.equal((await discovery()).status,409);
+  assert.equal((await fetch(base+'/discovery',{headers:{Origin:'https://untrusted.example'}})).status,403);
   assert.equal((await fetch(base+'/iclock/cdata?SN=OTHER')).status,403);
   assert.match(await(await fetch(base+'/iclock/cdata?SN=TEST123')).text(),/TransTables=ATTLOG/);
+  const detected=await discovery();assert.equal(detected.headers.get('access-control-allow-origin'),'https://srtecbiometric.vercel.app');assert.equal((await detected.json()).serial,'TEST123');
+  assert.equal((await fetch(base+'/discovery',{method:'OPTIONS',headers:{Origin:'https://srtecbiometric.vercel.app'}})).status,204);
   const post=body=>fetch(base+'/iclock/cdata?SN=TEST123&table=ATTLOG',{method:'POST',body});
   const punch='12\t2026-12-19 12:30:00\t0\t1\t0\t0\n';
   assert.equal(await(await post(punch)).text(),'OK: 1');

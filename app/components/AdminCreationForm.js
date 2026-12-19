@@ -7,12 +7,13 @@ import {useState} from 'react';
 import GymSubscriptionFields from './GymSubscriptionFields';
 import GymBrandingFields from './GymBrandingFields';
 import OrganizationThemePicker from './OrganizationThemePicker';
-const steps=['Plan Creation','Roles & Features','Biometric Device','Admin Creation','Theme'];
+const steps=['Plan Creation','Roles & Features','Admin Creation','Biometric Device','Theme'];
 export default function AdminCreationForm({busy,error,onSubmit,onCancel}){
  const [step,setStep]=useState(0),[access,setAccess]=useState(defaultOrganizationAccess),[biometric,setBiometric]=useState(null);
  const [logo,setLogo]=useState(''),[theme,setTheme]=useState('neumorphism'),[companyName,setCompanyName]=useState('');
  function go(next,form){
   if(next>step){
+   if(step===3&&biometric&&!biometric.serial)return;
    const panel=form.querySelector('[data-step="'+step+'"]');
    for(const field of panel.querySelectorAll('input,select'))if(!field.disabled&&!field.reportValidity())return;
    if(step===0){const values=new FormData(form);if(values.get('subscriptionFrom')&&values.get('subscriptionUntil')&&values.get('subscriptionUntil')<values.get('subscriptionFrom')){const input=panel.querySelector('[name=subscriptionUntil]');input.setCustomValidity('End date must follow start date');input.reportValidity();return;}}
@@ -27,8 +28,8 @@ export default function AdminCreationForm({busy,error,onSubmit,onCancel}){
    <div className="admin-creation-panel" data-step="0" hidden={step!==0} onChange={event=>event.target.setCustomValidity?.('')}><GymSubscriptionFields/></div>
    <input type="hidden" name="organizationAccess" value={JSON.stringify({...access,theme})}/>
    <div className="admin-creation-panel" data-step="1" hidden={step!==1}><OrganizationAccessFields value={access} onChange={setAccess} disabled={busy}/></div>
-   <div className="admin-creation-panel" data-step="2" hidden={step!==2}><AdminBiometricFields value={biometric} onChange={setBiometric} disabled={busy}/></div>
-   <fieldset data-admin-panel data-step="3" className="admin-creation-grid admin-creation-panel" hidden={step!==3} disabled={step<3||busy}>
+   <div className="admin-creation-panel" data-step="3" hidden={step!==3}><AdminBiometricFields value={biometric} onChange={setBiometric} disabled={busy}/></div>
+   <fieldset data-admin-panel data-step="2" className="admin-creation-grid admin-creation-panel" hidden={step!==2} disabled={step<2||busy}>
     <div><label htmlFor="adminFullName">Owner name</label><input id="adminFullName" name="name" required maxLength={100}/></div>
     <div><label htmlFor="adminGymName">Organization name</label><input id="adminGymName" name="gymName" required maxLength={100} onChange={event=>setCompanyName(event.target.value)}/></div>
     <GymBrandingFields prefix="adminGym" fieldClass="admin-creation-field" onLogoChange={setLogo}/>

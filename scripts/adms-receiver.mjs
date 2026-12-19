@@ -22,6 +22,19 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
   const send=(status,text)=>{res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});res.end(text);};
   try {
    const url=new URL(req.url,'http://localhost');
+   if(url.pathname==='/discovery'){
+    const peer=req.socket.remoteAddress,origin=req.headers.origin;
+    if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(peer))return send(403,'Local access only');
+    if(!['https://srtecbiometric.vercel.app','https://management-system-with-biometric.vercel.app','http://localhost:3000'].includes(origin))return send(403,'Unknown application');
+    res.setHeader('Access-Control-Allow-Origin',origin);
+    res.setHeader('Vary','Origin');
+    res.setHeader('Access-Control-Allow-Methods','GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Private-Network','true');
+    if(req.method==='OPTIONS')return send(204,'');
+    if(req.method!=='GET')return send(405,'Unsupported request');
+    if(!lastContact||Date.now()-Date.parse(lastContact)>120000)return send(409,JSON.stringify({error:'Waiting for device contact'}));
+    return send(200,JSON.stringify({serial,lastContact}));
+   }
    if(url.pathname==='/health'&&req.method==='GET'){
     const peer=req.socket.remoteAddress;
     if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(peer))return send(403,'Local access only');

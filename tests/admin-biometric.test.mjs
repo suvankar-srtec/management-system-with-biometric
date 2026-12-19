@@ -24,3 +24,5 @@ test('existing device edit changes only name/status without rotating its credent
  const sql=(strings,...values)=>{const text=strings.join('?');if(text.startsWith('SELECT'))return Promise.resolve([{id:4}]);assert.match(text,/UPDATE biometric_devices SET name=\?,enabled=\?/);assert.doesNotMatch(text,/SET token_hash|SET location_id|SET admin_id/);return {text,values};};
  const write=await prepareAdminBiometricWrite(sql,8,{mode:'existing',deviceId:4,name:'Renamed',enabled:false});assert.equal(write.config,null);
 });
+
+test('new company device defaults to its automatic branch',()=>{assert.equal(parseAdminBiometric({...draft,locationName:''},{creating:true}).locationName,'Default branch');});
