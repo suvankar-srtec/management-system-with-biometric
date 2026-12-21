@@ -59,3 +59,9 @@
 .membersPanel .memberActions .renewAction{background:var(--gym-accent,#1763c6)!important;color:#fff!important;border-color:var(--gym-accent,#1763c6);font-weight:700}
 .membersPanel .memberActions .renewAction:hover:not(:disabled){filter:brightness(.9)}
 .membersPanel .memberActions .renewAction:focus-visible{outline:2px solid var(--gym-accent,#1763c6);outline-offset:2px}
+.membersPanel .memberActions .deleteAction{background:#fff1f2!important;color:#b42332!important;border:1px solid #f4b8bf;font-weight:600}
+.membersPanel .memberActions .deleteAction:hover:not(:disabled){background:#ffe1e5!important}
+.membersPanel .memberActions .deleteAction:focus-visible{outline:2px solid #b42332;outline-offset:2px}
+.membersPanel .memberActions:has(.deleteAction){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
+.membersPanel .memberActions:has(.deleteAction) .renewAction{grid-column:auto}
+.membersPanel .memberActions:has(.deleteAction)>:is(button,a){min-width:0;white-space:nowrap!important}
