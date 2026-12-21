@@ -8,7 +8,7 @@ test('mobile lookup normalizes the number, includes archives and preserves share
  const result=await returningMemberApi(request('POST',{phone:'9876543210',country:'IN'}),{role:'admin',id:7},async(parts,...values)=>{query={text:parts.join('?'),values};return matches;});
  assert.deepEqual(await result.json(),{matches});assert.deepEqual(query.values,[7,'+919876543210',true,null]);
  assert.match(query.text,/m.archived_at IS NOT NULL AS archived/);assert.match(query.text,/mapping.member_id=m.id/);assert.match(query.text,/mapping.location_id=m.location_id/);
- assert.doesNotMatch(query.text,/password|token_hash|template|UPDATE|INSERT/i);
+ assert.doesNotMatch(query.text,/password|token_hash|ciphertext|\.template\b|UPDATE|INSERT/i);
 });
 test('manager lookup and restore are restricted to the assigned company and branch',async()=>{
  const captured=[];const manager={role:'manager',id:9,created_by:7,location_id:3};const sql=async(parts,...values)=>{captured.push({text:parts.join('?'),values});return [{id:42,memberId:'ME-TEST-42'}];};

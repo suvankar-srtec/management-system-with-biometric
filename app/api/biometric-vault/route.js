@@ -1,0 +1,17 @@
+import {createHash,timingSafeEqual} from 'node:crypto';
+import {database} from '../../../lib/db';
+import {biometricVaultApi} from '../../../lib/biometric-vault-api.js';
+export const runtime='nodejs';
+export const dynamic='force-dynamic';
+export async function POST(request){
+ try{
+  const token=request.headers.get('authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1],serial=request.headers.get('x-device-serial');
+  if(!token||!serial||!/^[A-Za-z0-9_-]{1,64}$/.test(serial))return Response.json({error:'Device credentials required'},{status:401});
+  const sql=database();const [device]=await sql`SELECT id,serial,token_hash,admin_id,location_id FROM biometric_devices WHERE serial=${serial}`;
+  const digest=createHash('sha256').update(token).digest();
+  if(!device||!/^[a-f0-9]{64}$/.test(device.token_hash)||!timingSafeEqual(digest,Buffer.from(device.token_hash,'hex')))return Response.json({error:'Invalid device credentials'},{status:401});
+  // Cleanup must remain available after an organization/device is disabled.
+  // This endpoint grants access only to this device's lifecycle jobs/backups.
+  return await biometricVaultApi(request,device,sql);
+ }catch{return Response.json({error:'Fingerprint backup service unavailable'},{status:503});}
+}

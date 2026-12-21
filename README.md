@@ -185,3 +185,31 @@ For the tested eSSL X2008, creating a member or employee can open fingerprint
 enrollment automatically. No terminal user creation or typed device ID is
 required. Device-confirmed enrollment turns the form green; saving links the
 account and queues the display name. Remote enrollment is capability-gated.
+
+### Encrypted fingerprint backup and device cleanup
+
+The receiver backs up newly linked fingerprint templates and refreshes the backup
+before removing a deleted member or staff account from its assigned device.
+Backups are AES-256-GCM encrypted and stored as hexadecimal text in
+`biometric_template_backups`, bound to the company, branch, device and account.
+The mobile number snapshot remains associated with the original account; shared
+numbers never select a fingerprint automatically. Raw templates are not logged
+or exposed to browser sessions.
+
+Configure the server-only `BIOMETRIC_BACKUP_KEY` as 64 random hexadecimal
+characters in the deployment environment. Preserve this key securely: encrypted
+backups cannot be restored without it. Do not use a `NEXT_PUBLIC_` variable.
+Run `node scripts/migrate-biometric-vault.mjs` before deploying to an existing
+database. This migration queues initial backups; it does not delete existing
+device accounts.
+
+On this Windows receiver, the 32-bit `zkemkeeper.ZKEM.1` SDK must be installed.
+Add `"deviceSdk":{"enabled":true,"host":"192.168.0.190","port":4370}`
+to the private receiver connection file. The configured serial must match the
+device. The receiver must be online for backup, deletion and restoration.
+The deletion workflow confirms a durable cloud backup before sending a device
+removal command and reads the device back before marking removal complete.
+Unavailable devices, unsupported privileged records, changed device users and
+failed backups remain pending for retry; they are never reported as removed.
+Historical attendance and payments are retained. Restoring a deleted account
+queues restoration of its saved fingerprint under the original device User ID.

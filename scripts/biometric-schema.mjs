@@ -1,3 +1,4 @@
+import {ensureBiometricVaultSchema} from './biometric-vault-schema.mjs';
 import {ensureBiometricEnrollmentSchema} from './biometric-enrollment-schema.mjs';
 import {ensureBiometricNameSchema} from './biometric-name-schema.mjs';
 export async function ensureBiometricSchema(sql){
@@ -76,4 +77,5 @@ export async function ensureBiometricSchema(sql){
  ]);
  await ensureBiometricEnrollmentSchema(sql);
  await ensureBiometricNameSchema(sql);
+ await ensureBiometricVaultSchema(sql);
 }

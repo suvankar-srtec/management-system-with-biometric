@@ -1,0 +1,58 @@
+import {spawn} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {templateSnapshot,snapshotDigest} from '../lib/biometric-template-vault.mjs';
+export function runTemplateSdk(input,{spawnSdk=spawn}={}){
+ return new Promise((resolveJob,reject)=>{
+  if(process.platform!=='win32')return reject(Error('SDK_PLATFORM_UNAVAILABLE'));
+  const child=spawnSdk('C:/Windows/SysWOW64/WindowsPowerShell/v1.0/powershell.exe',['-NoProfile','-NonInteractive','-File',resolve('scripts/biometric-template-sdk.ps1')],{windowsHide:true,stdio:['pipe','pipe','pipe']});
+  let output='',size=0,settled=false;
+  const fail=()=>{if(settled)return;settled=true;clearTimeout(timer);child.kill();reject(Error('SDK_OPERATION_FAILED'));};
+  const timer=setTimeout(fail,45000);timer.unref();
+  child.on('error',fail);child.stdin.on('error',fail);
+  child.stderr.on('data',()=>{}); // Never forward SDK output/exception text to logs.
+  child.stdout.on('data',chunk=>{size+=chunk.length;if(size>280*1024)return fail();output+=chunk.toString('utf8');});
+  child.on('close',()=>{if(settled)return;settled=true;clearTimeout(timer);try{const result=JSON.parse(output.trim());output='';if(!result.ok)throw Error(/^[A-Z_]{1,40}$/.test(result.code)?result.code:'SDK_OPERATION_FAILED');resolveJob(result);}catch(error){reject(Error(/^[A-Z_]{1,40}$/.test(error.message)?error.message:'SDK_OPERATION_FAILED'));}});
+  child.stdin.end(JSON.stringify(input));
+ });
+}
+export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fetch,sdk=runTemplateSdk}){
+ let busy=false,stopped=false,lastRun=null,lastError=null,configured=false;
+ async function sync(){
+  if(busy||stopped)return;busy=true;let job,send;
+  try{
+   let config;try{config=JSON.parse(readFileSync(configPath,'utf8'));}catch{return;}
+   const target=config.deviceSdk;if(!target?.enabled){configured=false;return;}
+   const url=new URL(config.url);
+   if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/api/biometric-sync'||url.search||url.hash||config.serial!==serial||!/^[a-f0-9]{64}$/.test(config.token||'')||!/^[A-Za-z0-9.-]{1,253}$/.test(target.host||'')||!Number.isInteger(target.port)||target.port<1||target.port>65535)throw Error('INVALID_SDK_CONFIGURATION');
+   url.pathname='/api/biometric-vault';configured=true;
+   send=async body=>{const response=await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+config.token,'X-Device-Serial':serial},body:JSON.stringify(body)});if(!response.ok)throw Error('VAULT_SERVICE_UNAVAILABLE');return response.json();};
+   ({job}=await send({action:'claim'}));if(!job){lastRun=new Date().toISOString();lastError=null;return;}
+   if(!Number.isSafeInteger(job.id)||job.id<1||job.serial!==serial||!/^[A-Za-z0-9_-]{1,64}$/.test(job.pin||'')||!['remove','restore','backup'].includes(job.operation)||!/^[a-f0-9]{64}$/.test(job.leaseToken||''))throw Error('INVALID_LIFECYCLE_JOB');
+   const base={id:job.id,leaseToken:job.leaseToken},native={serial,pin:job.pin,deviceHost:target.host,port:target.port};
+   if(['remove','backup'].includes(job.operation)){
+    const exported=await sdk({...native,action:'export'});let snapshot;
+    if(exported.exists){
+     snapshot=templateSnapshot(exported.snapshot,native);
+     const ack=await send({...base,action:'backup',snapshot});
+     if(ack.backupVerified!==true||ack.digest!==snapshotDigest(snapshot))throw Error('BACKUP_NOT_CONFIRMED');
+    }else{
+     if(!job.backupSaved||!job.snapshot)throw Error('NO_RECOVERABLE_DEVICE_BACKUP');
+     snapshot=templateSnapshot(job.snapshot,native);
+    }
+    if(stopped)return;
+    if(job.operation==='remove'){const removed=await sdk({...native,action:'remove',snapshot});if(removed.removed!==true)throw Error('DEVICE_DELETE_NOT_CONFIRMED');}
+    if((await send({...base,action:'complete',verified:true})).completed!==true)throw Error('DEVICE_RESULT_NOT_CONFIRMED');
+   }else{
+    const snapshot=templateSnapshot(job.snapshot,native);
+    const restored=await sdk({...native,action:'restore',snapshot});
+    if(restored.restored!==true)throw Error('DEVICE_RESTORE_NOT_CONFIRMED');
+    if((await send({...base,action:'complete',verified:true,digest:snapshotDigest(snapshot)})).completed!==true)throw Error('DEVICE_RESULT_NOT_CONFIRMED');
+   }
+   lastRun=new Date().toISOString();lastError=null;
+  }catch(error){lastError=/^[A-Z_]{1,40}$/.test(error.message)?error.message:'LIFECYCLE_UNAVAILABLE';if(job&&send)try{await send({action:'failed',id:job.id,leaseToken:job.leaseToken,code:lastError});}catch{}}
+  finally{busy=false;}
+ }
+ const timer=setInterval(()=>void sync(),interval);timer.unref();
+ return {sync,stop(){stopped=true;clearInterval(timer);},status(){return {configured,busy,lastRun,lastError};}};
+}

@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {templateSnapshot,sealTemplate,openTemplate,vaultContext,snapshotDigest} from '../lib/biometric-template-vault.mjs';
+import {startTemplateWorker} from '../scripts/biometric-template-worker.mjs';
+const snapshot={format:'zk-finger-vx10',serial:'TEST',pin:'ME-TEST-01',profile:{name:'Test Person',password:'',card:'0',privilege:0,enabled:true},fingers:[{index:1,flag:1,length:4,template:'dGVzdA=='}]};
+const job={id:1,serial:'TEST',pin:snapshot.pin,operation:'remove',leaseToken:'b'.repeat(64),backupSaved:false};
+test('template backup is authenticated encrypted hexadecimal text and round-trips under its own account context',()=>{
+ const key=Buffer.alloc(32,7),context=vaultContext({admin_id:8,device_id:4,pin:snapshot.pin,subject_kind:'member',subject_id:42}),normalized=templateSnapshot(snapshot,snapshot);
+ const encoded=sealTemplate(normalized,context,key);assert.match(encoded,/^[a-f0-9]+$/);assert.ok(!encoded.includes(snapshot.fingers[0].template));
+ assert.deepEqual(openTemplate(encoded,context,key),normalized);assert.throws(()=>openTemplate(encoded,context+'other-account',key));
+ assert.notEqual(sealTemplate(normalized,context,key),encoded);
+});
+test('snapshot validation rejects privileged users, duplicate fingers, wrong device and oversized templates',()=>{
+ for(const bad of [{...snapshot,serial:'FOREIGN'},{...snapshot,profile:{...snapshot.profile,privilege:3}},{...snapshot,fingers:[...snapshot.fingers,...snapshot.fingers]},{...snapshot,fingers:[{...snapshot.fingers[0],template:'a'.repeat(65537)}]}])assert.throws(()=>templateSnapshot(bad,snapshot));
+});
+function fixture({ack=true,op='remove',sdkFailure=null}={}){
+ const folder=mkdtempSync(join(tmpdir(),'template-worker-')),configPath=join(folder,'config.json');
+ writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'TEST',token:'a'.repeat(64),deviceSdk:{enabled:true,host:'192.168.0.190',port:4370}}));
+ const steps=[];let complete=false;
+ const worker=startTemplateWorker({serial:'TEST',configPath,interval:999999,sdk:async input=>{steps.push('sdk:'+input.action);if(sdkFailure)throw Error(sdkFailure);return input.action==='export'?{ok:true,exists:true,snapshot}:input.action==='remove'?{ok:true,removed:true}:{ok:true,restored:true};},fetcher:async(url,options)=>{
+  assert.equal(url.pathname,'/api/biometric-vault');const body=JSON.parse(options.body);steps.push('cloud:'+body.action);
+  if(body.action==='claim')return Response.json({job:{...job,operation:op,...(op==='restore'?{snapshot}: {})}});
+  if(body.action==='backup')return Response.json({backupVerified:ack,digest:ack?snapshotDigest(snapshot):'wrong'});
+  if(body.action==='complete'){complete=true;return Response.json({completed:true});}
+  return Response.json({retryQueued:true});
+ }});
+ return {worker,steps,complete:()=>complete,close(){worker.stop();rmSync(folder,{recursive:true,force:true});}};
+}
+test('device deletion happens only after cloud backup confirmation and ends with device confirmation',async()=>{
+ const f=fixture();try{await f.worker.sync();assert.deepEqual(f.steps,['cloud:claim','sdk:export','cloud:backup','sdk:remove','cloud:complete']);assert.equal(f.complete(),true);}finally{f.close();}
+});
+test('unconfirmed backup never calls native deletion',async()=>{
+ const f=fixture({ack:false});try{await f.worker.sync();assert.equal(f.steps.includes('sdk:remove'),false);assert.equal(f.complete(),false);assert.equal(f.worker.status().lastError,'BACKUP_NOT_CONFIRMED');}finally{f.close();}
+});
+test('restore uploads the saved template before reporting success and does not enroll a new ID',async()=>{
+ const f=fixture({op:'restore'});try{await f.worker.sync();assert.deepEqual(f.steps,['cloud:claim','sdk:restore','cloud:complete']);assert.equal(f.complete(),true);}finally{f.close();}
+});
+test('initial enrollment backup stores the fingerprint without deleting or rewriting the device user',async()=>{
+ const f=fixture({op:'backup'});try{await f.worker.sync();assert.deepEqual(f.steps,['cloud:claim','sdk:export','cloud:backup','cloud:complete']);assert.equal(f.complete(),true);}finally{f.close();}
+});
+test('native failure stays pending and exposes only a bounded diagnostic code',async()=>{
+ const f=fixture({sdkFailure:'raw private payload'});try{await f.worker.sync();assert.equal(f.complete(),false);assert.equal(f.worker.status().lastError,'LIFECYCLE_UNAVAILABLE');assert.equal(f.steps.at(-1),'cloud:failed');}finally{f.close();}
+});

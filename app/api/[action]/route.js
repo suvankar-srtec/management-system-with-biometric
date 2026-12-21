@@ -233,10 +233,10 @@ try {
   const b=await req.json();if(!Number.isInteger(b.id)||b.id<=0)return fail('Invalid record',400);
   let deleted=[];
   if(action==='plans'&&u.role==='admin')deleted=await sql`UPDATE plans SET archived=TRUE WHERE id=${b.id} AND admin_id=${gymId} AND archived=FALSE RETURNING id`;
-  else if(action==='supervisors'&&['superadmin','admin'].includes(u.role))deleted=u.role==='superadmin'?await sql`UPDATE users SET archived_at=NOW() WHERE archived_at IS NULL AND id=${b.id} AND role='supervisor' RETURNING id`:await sql`UPDATE users SET archived_at=NOW() WHERE archived_at IS NULL AND id=${b.id} AND role='supervisor' AND created_by=${u.id} RETURNING id`;
-  else if(action==='admins'&&u.role==='superadmin')deleted=await sql`UPDATE users SET archived_at=NOW() WHERE archived_at IS NULL AND id=${b.id} AND role='admin' RETURNING id`;
+  else if(action==='supervisors'&&['superadmin','admin'].includes(u.role))deleted=u.role==='superadmin'?await sql`UPDATE users SET archived_at=NOW() WHERE archived_at IS NULL AND id=${b.id} AND role='supervisor' RETURNING id,EXISTS(SELECT 1 FROM biometric_mappings mapping WHERE mapping.user_id=users.id) AS fingerprint_pending`:await sql`UPDATE users SET archived_at=NOW() WHERE archived_at IS NULL AND id=${b.id} AND role='supervisor' AND created_by=${u.id} RETURNING id,EXISTS(SELECT 1 FROM biometric_mappings mapping WHERE mapping.user_id=users.id) AS fingerprint_pending`;
+  else if(action==='admins'&&u.role==='superadmin')deleted=await sql`UPDATE users SET archived_at=NOW() WHERE archived_at IS NULL AND id=${b.id} AND role='admin' RETURNING id,EXISTS(SELECT 1 FROM biometric_mappings mapping WHERE mapping.user_id=users.id) AS fingerprint_pending`;
   else return fail('Access denied',403);
-  return deleted.length?response({ok:true}):fail('Record not found',404);
+  return deleted.length?response({ok:true,...(deleted[0].fingerprint_pending?{fingerprintRemovalPending:true}:{})}):fail('Record not found',404);
  }
  if(action==='superadmins') {
   if(!isMainSuperadmin(publicUser(u)))return fail('Superadmin access required',403);

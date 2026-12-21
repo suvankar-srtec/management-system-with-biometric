@@ -58,7 +58,7 @@ test('old scan-only clients are directed to refresh for enrollment-capable devic
 
 test('saved fingerprint discovery checks the member company and branch without returning templates',async()=>{
  const result=await biometricEnrollmentApi(new Request('https://app.test/api/biometric-enrollment?memberId=42&locationId=3'),{id:8,role:'admin'},async(parts,...values)=>{
-  const query=parts.join('?');assert.equal(values[0],42);assert.match(query,/m.admin_id=d.admin_id AND m.location_id=d.location_id/);assert.match(query,/m.archived_at IS NULL/);assert.doesNotMatch(query,/template|password|token_hash/);return [{id:4,linked_pin:'ME-TEST-42'}];
+  const query=parts.join('?');if(query.includes('biometric_vault_jobs')){assert.ok(values.includes(42));assert.match(query,/mapping.admin_id=/);return [];}assert.equal(values[0],42);assert.match(query,/m.admin_id=d.admin_id AND m.location_id=d.location_id/);assert.match(query,/m.archived_at IS NULL/);assert.doesNotMatch(query,/template|password|token_hash/);return [{id:4,linked_pin:'ME-TEST-42'}];
  });assert.equal((await result.json()).devices[0].linked_pin,'ME-TEST-42');
  assert.equal((await biometricEnrollmentApi(new Request('https://app.test/api/biometric-enrollment?memberId=abc'),{id:8,role:'admin'},()=>{throw Error('Unexpected query');})).status,400);
 });

@@ -23,6 +23,8 @@ try{
  sql`CREATE TABLE biometric_mappings(device_id INTEGER,member_id INTEGER,pin TEXT,admin_id INTEGER,location_id INTEGER)`,
  sql`CREATE TABLE biometric_enrollments(token_hash TEXT PRIMARY KEY,device_id INTEGER,admin_id INTEGER,location_id INTEGER,requested_by INTEGER,kind TEXT,pin TEXT,account_prefix TEXT,used_at TIMESTAMPTZ,expires_at TIMESTAMPTZ DEFAULT now()+interval '20 minutes')`,
  sql`CREATE TABLE biometric_remote_jobs(id INTEGER GENERATED ALWAYS AS IDENTITY,token_hash TEXT UNIQUE,device_id INTEGER,pin TEXT,return_code INTEGER,expires_at TIMESTAMPTZ DEFAULT now()+interval '20 minutes')`,
+ sql`CREATE TABLE biometric_template_backups(device_id INTEGER,pin TEXT,subject_kind TEXT,subject_id INTEGER,admin_id INTEGER,fingerprint_count INTEGER)`,
+ sql`CREATE TABLE biometric_vault_jobs(device_id INTEGER,pin TEXT,subject_kind TEXT,subject_id INTEGER,state TEXT)`,
  sql`CREATE TABLE gym_leads(id INTEGER,admin_id INTEGER,member_id INTEGER,activated_at TIMESTAMPTZ)`,
  sql`INSERT INTO gym_locations VALUES(3,7,'Branch'),(4,7,'Other branch')`,sql`INSERT INTO biometric_devices VALUES(4,7,3,'Test',TRUE,TRUE)`,
  sql`INSERT INTO members VALUES(42,'ME-TEST-42','One','+919876543210',7,3,now(),'Inactive','2020-01-01','2020-01-31'),(43,'ME-FORE-43','Foreign','+919876543210',99,3,now(),'Inactive','2020-01-01','2020-01-31'),(44,'ME-TEST-44','Other branch','+919876543210',7,4,now(),'Inactive','2020-01-01','2020-01-31'),(45,'ME-TEST-45','Unenrolled','+919876543211',7,3,NULL,'Active','2020-01-01','2020-01-31')`,

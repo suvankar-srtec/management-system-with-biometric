@@ -9,15 +9,15 @@ export default function BiometricEnrollmentFields({kind,locationId,locationName,
   setToken('');setUserId('');setStatus('idle');setError('');setDevices([]);setDeviceId('');setLoading(false);setRequesting(false);
   if(!locationId&&!locationName)return;
   const controller=new AbortController();setLoading(true);
-  fetch('/api/biometric-enrollment?'+new URLSearchParams(locationId?{locationId,...(memberId?{memberId}:{})}:{locationName,...(memberId?{memberId}:{})}),{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])}).then(async response=>{const result=await response.json();if(!response.ok)throw Error(result.error);setDevices(result.devices);const linked=result.devices.find(device=>device.linked_pin);if(linked){setDeviceId(String(linked.id));setUserId(linked.linked_pin);setStatus('linked');}else if(result.devices.length===1)setDeviceId(String(result.devices[0].id));}).catch(error=>{if(!controller.signal.aborted)setError(error.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+  fetch('/api/biometric-enrollment?'+new URLSearchParams(locationId?{locationId,...(memberId?{memberId}:{})}:{locationName,...(memberId?{memberId}:{})}),{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])}).then(async response=>{const result=await response.json();if(!response.ok)throw Error(result.error);setDevices(result.devices);const linked=result.devices.find(device=>device.linked_pin);if(linked){setDeviceId(String(linked.id));setUserId(linked.linked_pin);setStatus('linked');}else if(result.devices.some(device=>device.fingerprint_status==='restoring')){setDeviceId(String(result.devices.find(device=>device.fingerprint_status==='restoring').id));setStatus('restoring');}else if(result.devices.length===1)setDeviceId(String(result.devices[0].id));}).catch(error=>{if(!controller.signal.aborted)setError(error.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
   return()=>controller.abort();
  },[locationId,locationName,retry,memberId]);
- useEffect(()=>{onStateChange?.({required:devices.length>0,verified:status==='verified'||status==='linked',loading:loading||requesting,error:!!error,userId});},[devices.length,status,loading,requesting,error,userId,onStateChange]);
+ useEffect(()=>{onStateChange?.({required:devices.length>0,verified:status==='verified'||status==='linked',loading:loading||requesting||status==='restoring',error:!!error,userId});},[devices.length,status,loading,requesting,error,userId,onStateChange]);
  const remote=devices.find(device=>String(device.id)===deviceId)?.remote_enrollment_enabled===true;
  const startReady=active||!!token;
  const prefix=accountPrefix||(kind==='member'?'ME':'EM');
  useEffect(()=>{
-  if(!deviceId||disabled||!startReady||devices.some(device=>device.linked_pin))return;
+  if(!deviceId||disabled||!startReady||devices.some(device=>device.linked_pin||device.fingerprint_status==='restoring'))return;
   let active=true;
   const ticket=Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');
   const abandon=()=>{active=false;void cancel(ticket);};
@@ -31,6 +31,7 @@ export default function BiometricEnrollmentFields({kind,locationId,locationName,
   async function poll(){if(pending||document.hidden)return;pending=true;try{const result=await requestApi('biometric-enrollment','POST',{action:'status',token},{silent:true});if(active){setStatus(result.status);if(result.userId)setUserId(result.userId);setError('');}}catch(error){if(active){setError(error.message);if(error.status===409){setStatus('expired');setToken('');}}}finally{pending=false;}}
   void poll();const timer=setInterval(poll,2000);return()=>{active=false;clearInterval(timer);};
  },[token,status]);
+ useEffect(()=>{if(status!=='restoring')return;const timer=setInterval(()=>setRetry(n=>n+1),3000);return()=>clearInterval(timer);},[status]);
  if(!devices.length&&!loading&&!error)return null;
  const linked=status==='linked',verified=status==='verified'||linked;
  return <section className={styles.section} aria-label="Fingerprint enrollment">
@@ -39,7 +40,7 @@ export default function BiometricEnrollmentFields({kind,locationId,locationName,
   {devices.length>1&&<label>Device<select value={deviceId} disabled={disabled} onChange={e=>setDeviceId(e.target.value)}><option value="">Select device</option>{devices.map(device=><option key={device.id} value={device.id}>{device.name}</option>)}</select></label>}
   {!!deviceId&&<div className={styles.scan} role="status" aria-live="polite">
    <span className={verified?styles.tick:styles.fingerprint} aria-hidden="true">{verified?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m5 12 4 4L19 6"/></svg>:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 16v-5a4 4 0 0 1 8 0v4M5 14v-3a7 7 0 0 1 14 0v3M11 21c1-3 1-6 1-10M7 20c1-2 1-4 1-4M16 19c0-1 0-2 0-3M3 9a9 9 0 0 1 18 0"/></svg>}</span>
-   <div><strong className={verified?styles.verified:''}>{linked?'Fingerprint already enrolled':verified?'Fingerprint verified':error?'Enrollment needs attention':requesting?'Getting ready...':remote?(status==='enrolling'?'Place your finger on the device':'Preparing the device...'):'Scan your fingerprint on the device'}</strong><p>{linked?'Saved device User ID '+userId+' is linked to this account. No new enrollment is needed.':verified?(userId?'User ID '+userId+' is ready. Save to link your account.':'Your fingerprint is ready. Save to link your account.'):remote&&status==='enrolling'?'Follow the device prompts to capture your finger.':devices.find(device=>String(device.id)===deviceId)?.name}</p></div>
+   <div><strong className={verified?styles.verified:''}>{status==='restoring'?'Restoring saved fingerprint...':linked?'Fingerprint already enrolled':verified?'Fingerprint verified':error?'Enrollment needs attention':requesting?'Getting ready...':remote?(status==='enrolling'?'Place your finger on the device':'Preparing the device...'):'Scan your fingerprint on the device'}</strong><p>{status==='restoring'?'Keep the device receiver online. Your saved fingerprint will be restored automatically.':linked?'Saved device User ID '+userId+' is linked to this account. No new enrollment is needed.':verified?(userId?'User ID '+userId+' is ready. Save to link your account.':'Your fingerprint is ready. Save to link your account.'):remote&&status==='enrolling'?'Follow the device prompts to capture your finger.':devices.find(device=>String(device.id)===deviceId)?.name}</p></div>
   </div>}
   {error&&<p className={styles.error} role="alert">{error} <button type="button" className="secondary" disabled={disabled||loading||requesting} onClick={()=>!devices.length?setRetry(n=>n+1):setAttempt(n=>n+1)}>Retry</button></p>}
   <input type="hidden" name="biometricEnrollmentToken" value={verified&&!linked?token:''}/>

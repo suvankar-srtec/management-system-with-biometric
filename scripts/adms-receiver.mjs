@@ -1,3 +1,4 @@
+import {startTemplateWorker} from './biometric-template-worker.mjs';
 import http from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
@@ -18,6 +19,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  UNIQUE(serial,pin,device_time,status,verify,workcode));`);
  const insert=db.prepare('INSERT OR IGNORE INTO punches(serial,pin,device_time,status,verify,workcode) VALUES(?,?,?,?,?,?)');
  const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval});
+ const lifecycle=startTemplateWorker({serial,configPath,fetcher:cloudFetcher,interval:cloudInterval});
  const probe=probePath?enrollmentProbe(probePath,serial):null;
  let lastContact=null;
  const server=http.createServer(async(req,res)=>{
@@ -40,7 +42,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    if(url.pathname==='/health'&&req.method==='GET'){
     const peer=req.socket.remoteAddress;
     if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(peer))return send(403,'Local access only');
-    return send(200,JSON.stringify({mode:'local-receiver',cloudSync:cloud.status(),lastContact,punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count,...(probe?{enrollmentProbe:probe.status()}:{})}));
+    return send(200,JSON.stringify({mode:'local-receiver',cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),lastContact,punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count,...(probe?{enrollmentProbe:probe.status()}:{})}));
    }
    const endpoint=url.pathname.replace(/\.aspx$/,'');
    if(!['/iclock/cdata','/iclock/getrequest','/iclock/devicecmd'].includes(endpoint))return send(404,'Not found');
@@ -104,7 +106,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    return send(200,`OK: ${rows.length}`);
   } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
  });
- server.on('close',()=>{cloud.stop();db.close();});
+ server.on('close',()=>{cloud.stop();lifecycle.stop();db.close();});
  return server;
 }
 
