@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {returningMemberApi} from '../lib/returning-member-api.js';
+import {startExistingMemberEnrollment} from '../lib/existing-member-enrollment.mjs';
+const request=(method,body)=>new Request('https://app.test/api/returning-member',{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+test('mobile lookup normalizes the number, includes archives and preserves shared-number choices',async()=>{
+ let query;const matches=[{id:1,name:'One',archived:true},{id:2,name:'Two',archived:false}];
+ const result=await returningMemberApi(request('POST',{phone:'9876543210',country:'IN'}),{role:'admin',id:7},async(parts,...values)=>{query={text:parts.join('?'),values};return matches;});
+ assert.deepEqual(await result.json(),{matches});assert.deepEqual(query.values,[7,'+919876543210',true,null]);
+ assert.match(query.text,/m.archived_at IS NOT NULL AS archived/);assert.match(query.text,/mapping.member_id=m.id/);assert.match(query.text,/mapping.location_id=m.location_id/);
+ assert.doesNotMatch(query.text,/password|token_hash|template|UPDATE|INSERT/i);
+});
+test('manager lookup and restore are restricted to the assigned company and branch',async()=>{
+ const captured=[];const manager={role:'manager',id:9,created_by:7,location_id:3};const sql=async(parts,...values)=>{captured.push({text:parts.join('?'),values});return [{id:42,memberId:'ME-TEST-42'}];};
+ await returningMemberApi(request('POST',{phone:'+919876543210',adminId:99,locationId:99}),manager,sql);
+ assert.deepEqual(captured[0].values,[7,'+919876543210',false,3]);
+ assert.equal((await returningMemberApi(request('PATCH',{id:42,phone:'+919876543210'}),manager,sql)).status,200);
+ assert.deepEqual(captured[1].values,[42,7,'+919876543210',false,3,7]);assert.match(captured[1].text,/archived_at IS NOT NULL/);
+ assert.doesNotMatch(captured[1].text,/SET[^;]*?(valid_to=|valid_from=|public_id=)|INSERT INTO|DELETE FROM/);
+});
+test('restore does not create another member when the match changed or already restored',async()=>{
+ assert.equal((await returningMemberApi(request('PATCH',{id:42,phone:'+919876543210'}),{role:'admin',id:7},async()=>[])).status,409);
+});
+test('unauthorized roles, invalid contact and invalid restoration IDs never write',async()=>{
+ const sql=()=>{throw Error('Unexpected query');};
+ for(const user of [{role:'member',id:42},{role:'supervisor',id:8},{role:'superadmin',id:1},{role:'manager',id:9,created_by:7}])assert.equal((await returningMemberApi(request('POST',{phone:'+919876543210'}),user,sql)).status,403);
+ assert.equal((await returningMemberApi(request('POST',{phone:'abc'}),{role:'admin',id:7},sql)).status,400);
+ assert.equal((await returningMemberApi(request('PATCH',{phone:'+919876543210',id:'42'}),{role:'admin',id:7},sql)).status,400);
+});
+test('existing member enrollment queues the saved public ID under the device lock without allocating another ID',async()=>{
+ const queries=[];const sql=(parts,...values)=>{const query={text:parts.join('?'),values};queries.push(query);return query;};sql.transaction=async statements=>{assert.equal(statements.length,2);return [[],[{pin:'ME-TEST-42'}]];};
+ assert.deepEqual(await startExistingMemberEnrollment(sql,{hash:'hash',deviceId:4,gym:7,actor:9,branch:3,memberId:42}),{pin:'ME-TEST-42'});
+ assert.match(queries[0].text,/pg_advisory_xact_lock\(8941/);assert.match(queries[1].text,/m.public_id AS pin/);assert.match(queries[1].text,/m.archived_at IS NULL/);assert.match(queries[1].text,/d.admin_id=m.admin_id AND d.location_id=m.location_id/);
+ assert.match(queries[1].text,/NOT EXISTS\(SELECT 1 FROM biometric_mappings/);assert.match(queries[1].text,/e.requested_by=\?/);
+ assert.doesNotMatch(queries[1].text,/gym_new_account_id|INSERT INTO members|template/i);
+});

@@ -8,7 +8,7 @@ test('only company admins and assigned managers can enroll people',async()=>{
  assert.equal((await biometricEnrollmentApi(request({}),{role:'manager',id:1,created_by:8},()=>{throw Error('Must not query');})).status,403);
 });
 test('enrollment discovery returns names only and scopes managers to their assigned branch',async()=>{
- const sql=async(strings,...values)=>{const text=strings.join('?');assert.match(text,/d.admin_id=/);assert.match(text,/d.enabled=TRUE/);assert.deepEqual(values,[8,true,3,false,'Other branch']);assert.doesNotMatch(text,/token_hash|serial/);return [{id:4,name:'Entrance'}];};
+ const sql=async(strings,...values)=>{const text=strings.join('?');assert.match(text,/d.admin_id=/);assert.match(text,/d.enabled=TRUE/);assert.deepEqual(values,[0,8,true,3,false,'Other branch']);assert.doesNotMatch(text,/token_hash|serial/);return [{id:4,name:'Entrance'}];};
  const response=await biometricEnrollmentApi(new Request('https://app.test/api/biometric-enrollment?locationId=99&locationName=Other%20branch'),{role:'manager',id:2,created_by:8,location_id:3},sql);assert.equal(response.status,200);assert.equal((await response.json()).required,true);
 });
 test('a start request cannot use another company device or an already mapped PIN',async()=>{
@@ -55,3 +55,14 @@ test('remote enrollment reserves the correct website ID prefix for each account 
 });
 
 test('old scan-only clients are directed to refresh for enrollment-capable devices',async()=>{const response=await biometricEnrollmentApi(request({action:'automatic',deviceId:4,kind:'member',token:'a'.repeat(64)}),{id:8,role:'admin'},async()=>[{started:false,remote_required:true}]);assert.equal(response.status,409);assert.match((await response.json()).error,/Refresh the page/);});
+
+test('saved fingerprint discovery checks the member company and branch without returning templates',async()=>{
+ const result=await biometricEnrollmentApi(new Request('https://app.test/api/biometric-enrollment?memberId=42&locationId=3'),{id:8,role:'admin'},async(parts,...values)=>{
+  const query=parts.join('?');assert.equal(values[0],42);assert.match(query,/m.admin_id=d.admin_id AND m.location_id=d.location_id/);assert.match(query,/m.archived_at IS NULL/);assert.doesNotMatch(query,/template|password|token_hash/);return [{id:4,linked_pin:'ME-TEST-42'}];
+ });assert.equal((await result.json()).devices[0].linked_pin,'ME-TEST-42');
+ assert.equal((await biometricEnrollmentApi(new Request('https://app.test/api/biometric-enrollment?memberId=abc'),{id:8,role:'admin'},()=>{throw Error('Unexpected query');})).status,400);
+});
+
+test('existing-member enrollment cannot be requested for staff or a nonnumeric member ID',async()=>{
+ for(const body of [{kind:'staff',memberId:42},{kind:'member',memberId:'42'}])assert.equal((await biometricEnrollmentApi(request({action:'remote',deviceId:4,token:'a'.repeat(64),...body}),{id:8,role:'admin'},()=>{throw Error('Unexpected query');})).status,400);
+});
