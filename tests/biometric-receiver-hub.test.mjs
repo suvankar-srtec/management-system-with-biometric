@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {once} from 'node:events';
+import {createReceiver} from '../scripts/adms-receiver.mjs';
+import {createReceiverHub} from '../scripts/biometric-receiver-hub.mjs';
+import {readConnectionFile} from '../scripts/biometric-connection-file.mjs';
+
+test('two devices are discovered separately and attendance stays isolated by serial and credential',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-hub-')),calls=[];
+ const config=(serial,character)=>({serial,url:'https://app.test/api/biometric-sync',token:character.repeat(64)});
+ writeFileSync(join(directory,'cloud-config.json'),JSON.stringify(config('FIRST','a')));
+ const cloudFetcher=async(url,request)=>{const body=JSON.parse(request.body);calls.push({serial:request.headers['X-Device-Serial'],authorization:request.headers.Authorization,events:body.events});return Response.json({stored:body.events.length,nameUpdates:[],enrollmentCommands:[]});};
+ const server=createReceiverHub({primarySerial:'FIRST',primaryDatabasePath:join(directory,'first.sqlite'),configDirectory:directory,createDeviceReceiver:createReceiver,cloudInterval:20,cloudFetcher});
+ try{
+  server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+  const discovery=()=>fetch(base+'/discovery',{headers:{Origin:'https://srtecbiometric.vercel.app'}});
+  assert.equal((await discovery()).status,409);
+  assert.equal((await fetch(base+'/iclock/cdata?SN=FIRST')).status,200);
+  assert.equal((await fetch(base+'/iclock/cdata?SN=SECOND')).status,503);
+  const detected=await(await discovery()).json();assert.deepEqual(detected.devices.map(device=>[device.serial,device.configured]),[['FIRST',true],['SECOND',false]]);assert.equal(detected.serial,undefined);
+  assert.equal((await fetch(base+'/discovery',{headers:{Origin:'https://untrusted.test'}})).status,403);
+  assert.equal((await fetch(base+'/iclock/cdata?SN=..%2Fevil')).status,400);
+  writeFileSync(join(directory,'cloud-config-SECOND.json'),JSON.stringify(config('WRONG','b')));
+  await new Promise(resolve=>setTimeout(resolve,60));assert.equal((await fetch(base+'/iclock/cdata?SN=SECOND')).status,503);
+  writeFileSync(join(directory,'cloud-config-SECOND.json'),JSON.stringify(config('SECOND','b')));
+  await new Promise(resolve=>setTimeout(resolve,60));assert.equal((await fetch(base+'/iclock/cdata?SN=SECOND')).status,200);
+  for(const serial of ['FIRST','SECOND'])assert.equal((await fetch(base+'/iclock/cdata?SN='+serial+'&table=ATTLOG',{method:'POST',body:'12\t2026-12-21 12:30:00\t0\t1\n'})).status,200);
+  await new Promise(resolve=>setTimeout(resolve,80));
+  const health=await(await fetch(base+'/health')).json();assert.deepEqual(health.devices.map(device=>[device.serial,device.punches]),[['FIRST',1],['SECOND',1]]);
+  for(const serial of ['FIRST','SECOND']){const sent=calls.filter(call=>call.serial===serial&&call.events.length);assert.ok(sent.length);assert.ok(sent.every(call=>call.authorization==='Bearer '+(serial==='FIRST'?'a':'b').repeat(64)));}
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});
+
+test('serial-specific connection files support the primary device without replacing another serial',()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-config-')),legacy=join(directory,'cloud-config.json');
+ try{
+  writeFileSync(legacy,JSON.stringify({serial:'OTHER',token:'untouched'}));
+  writeFileSync(join(directory,'cloud-config-FIRST.json'),JSON.stringify({serial:'FIRST',token:'private'}));
+  assert.equal(readConnectionFile(legacy,'FIRST').token,'private');assert.equal(readConnectionFile(legacy,'OTHER').token,'untouched');
+  assert.throws(()=>readConnectionFile(legacy,'MISSING'));
+ }finally{rmSync(directory,{recursive:true,force:true});}
+});

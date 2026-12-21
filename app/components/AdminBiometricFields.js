@@ -4,15 +4,16 @@ import {DEFAULT_BRANCH_NAME} from '../../lib/gym-locations.mjs';
 import styles from './AdminBiometricFields.module.css';
 
 export default function AdminBiometricFields({adminId,value,onChange,disabled=false}){
- const prefix=useId(),[data,setData]=useState(null),[error,setError]=useState(''),[detecting,setDetecting]=useState(false),[detectionError,setDetectionError]=useState('');
+ const prefix=useId(),[data,setData]=useState(null),[error,setError]=useState(''),[detecting,setDetecting]=useState(false),[detectionError,setDetectionError]=useState(''),[detectedDevices,setDetectedDevices]=useState([]);
  useEffect(()=>{if(!adminId)return;const controller=new AbortController();fetch('/api/biometric-admin?adminId='+adminId,{signal:controller.signal,cache:'no-store'}).then(async response=>{const body=await response.json();if(!response.ok)throw Error(body.error);setData(body);}).catch(error=>{if(error.name!=='AbortError')setError(error.message);});return()=>controller.abort();},[adminId]);
  const devices=(data?.devices||[]).filter(row=>row.admin_id===adminId),locations=(data?.locations||[]).filter(row=>row.admin_id===adminId);
  async function detect(){
   setDetecting(true);setDetectionError('');
   try{
    const response=await fetch('http://127.0.0.1:8081/discovery',{signal:AbortSignal.timeout(8000),cache:'no-store',credentials:'omit'});
-   const body=await response.json();if(!response.ok||!body.serial)throw Error('No device contact');
-   onChange(current=>current?.mode==='new'?{...current,serial:body.serial}:current);
+   const body=await response.json(),found=(Array.isArray(body.devices)?body.devices:body.serial?[body]:[]).filter(device=>/^[A-Za-z0-9_-]{1,64}$/.test(device.serial||''));if(!response.ok||!found.length)throw Error('No device contact');
+   setDetectedDevices(found);
+   onChange(current=>current?.mode==='new'?{...current,serial:found.length===1?found[0].serial:found.some(device=>device.serial===current.serial)?current.serial:''}:current);
   }catch{setDetectionError('Device not detected. Keep the receiver running on this computer, connect the device, and allow local network access in your browser.');}
   finally{setDetecting(false);}
  }
@@ -35,6 +36,7 @@ export default function AdminBiometricFields({adminId,value,onChange,disabled=fa
    <div className={styles.fields}>
     <label htmlFor={prefix+'name'}>Device name<input id={prefix+'name'} value={value.name} onChange={e=>patch({name:e.target.value})} disabled={disabled} maxLength={100} placeholder="Front entrance" required/></label>
     <label htmlFor={prefix+'serial'}>Device serial number<input id={prefix+'serial'} value={value.serial} disabled={disabled} readOnly maxLength={64} placeholder={detecting?'Detecting connected device...':'No device detected'}/></label>
+    {value.mode==='new'&&detectedDevices.length>1&&<label htmlFor={prefix+'detected'}>Detected devices<select id={prefix+'detected'} value={value.serial||''} disabled={disabled||detecting} onChange={e=>patch({serial:e.target.value})}><option value="">Select a device</option>{detectedDevices.map(device=><option key={device.serial} value={device.serial}>{device.serial}{device.address?' — '+device.address:''}</option>)}</select></label>}
     {value.mode==='new'&&<div><button type="button" disabled={disabled||detecting} onClick={detect}>{detecting?'Detecting...':'Detect device'}</button>{detectionError&&<p role="status" className={styles.hint}>{detectionError}</p>}</div>}
     {value.mode==='new'&&adminId&&<label>Assigned branch<select value={value.locationId||''} disabled={disabled||!data} onChange={e=>patch({locationId:e.target.value})}><option value="">Create or reuse a branch by name</option>{locations.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
     {value.mode==='new'&&!value.locationId&&<label htmlFor={prefix+'branch'}>Branch name<input id={prefix+'branch'} value={value.locationName||''} onChange={e=>patch({locationName:e.target.value})} disabled={disabled} readOnly={!adminId} maxLength={120} placeholder="Default branch" required/></label>}

@@ -1,4 +1,4 @@
-import {readFileSync} from 'node:fs';
+import {readConnectionFile} from './biometric-connection-file.mjs';
 import {nameCommandStore} from './biometric-name-commands.mjs';
 import {remoteEnrollmentStore} from './biometric-remote-commands.mjs';
 
@@ -11,7 +11,7 @@ export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetc
   if(busy||stopped)return;busy=true;
   try{
    let config;
-   try{config=JSON.parse(readFileSync(configPath,'utf8'));}catch(error){if(error.code==='ENOENT'){configured=false;return;}throw new Error('Invalid cloud connection file');}
+   try{config=readConnectionFile(configPath,serial);}catch(error){if(error.code==='ENOENT'){configured=false;return;}throw new Error('Invalid cloud connection file');}
    const url=new URL(config.url);
    if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/api/biometric-sync'||url.search||url.hash||config.serial!==serial||!/^[a-f0-9]{64}$/.test(config.token||''))throw new Error('Invalid cloud connection settings');
    configured=true;

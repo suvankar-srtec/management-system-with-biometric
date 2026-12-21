@@ -1,0 +1,56 @@
+import http from 'node:http';
+import {readFileSync,readdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+const serialPattern=/^[A-Za-z0-9_-]{1,64}$/;
+const local=peer=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(peer);
+const origins=new Set(['https://srtecbiometric.vercel.app','https://management-system-with-biometric.vercel.app','http://localhost:3000']);
+export function createReceiverHub({primarySerial,primaryDatabasePath,configDirectory=resolve('data/biometric'),createDeviceReceiver,cloudInterval=15000,cloudFetcher,probePath}){
+ if(!serialPattern.test(primarySerial||''))throw Error('Set ADMS_DEVICE_SERIAL');
+ const receivers=new Map(),seen=new Map();
+ function add(serial,configPath,databasePath){
+  if(receivers.has(serial))return;
+  receivers.set(serial,createDeviceReceiver({serial,configPath,databasePath,cloudInterval,cloudFetcher,...(serial===primarySerial?{probePath}:{})}));
+ }
+ add(primarySerial,resolve(configDirectory,'cloud-config.json'),primaryDatabasePath);
+ function reload(){
+  let files;try{files=readdirSync(configDirectory);}catch{return;}
+  for(const file of files){
+   const match=/^cloud-config-([A-Za-z0-9_-]{1,64})\.json$/.exec(file);if(!match||receivers.has(match[1]))continue;
+   try{
+    const configPath=resolve(configDirectory,file),config=JSON.parse(readFileSync(configPath,'utf8')),url=new URL(config.url);
+    if(config.serial!==match[1]||url.protocol!=='https:'||url.username||url.password||url.pathname!=='/api/biometric-sync'||url.search||url.hash||!/^[a-f0-9]{64}$/.test(config.token||''))continue;
+    add(config.serial,configPath,resolve(configDirectory,'attendance-'+config.serial+'.sqlite'));
+   }catch{ /* An incomplete connection file cannot interrupt another device. */ }
+  }
+ }
+ reload();const timer=setInterval(reload,cloudInterval);timer.unref();
+ const contacts=()=>[...seen.values()].filter(row=>Date.now()-Date.parse(row.lastContact)<120000).sort((a,b)=>a.serial.localeCompare(b.serial));
+ const server=http.createServer((req,res)=>{
+  const send=(code,body)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
+  const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/discovery'){
+   if(!local(req.socket.remoteAddress))return send(403,{error:'Local access only'});
+   if(!origins.has(req.headers.origin))return send(403,{error:'Unknown application'});
+   res.setHeader('Access-Control-Allow-Origin',req.headers.origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET, OPTIONS');res.setHeader('Access-Control-Allow-Private-Network','true');
+   if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
+   if(req.method!=='GET')return send(405,{error:'Unsupported request'});
+   const devices=contacts();if(!devices.length)return send(409,{error:'Waiting for device contact',devices:[]});
+   return send(200,{...(devices.length===1?{serial:devices[0].serial,lastContact:devices[0].lastContact}:{}),devices});
+  }
+  if(url.pathname==='/health'){
+   if(!local(req.socket.remoteAddress))return send(403,{error:'Local access only'});
+   if(req.method!=='GET')return send(405,{error:'Unsupported request'});
+   return send(200,{...receivers.get(primarySerial).receiverStatus(),mode:'multi-device-receiver',devices:[...receivers].map(([serial,receiver])=>({serial,...receiver.receiverStatus()})),detectedDevices:contacts()});
+  }
+  const endpoint=url.pathname.replace(/\.aspx$/,'');
+  if(!['/iclock/cdata','/iclock/getrequest','/iclock/devicecmd'].includes(endpoint)||!['GET','POST'].includes(req.method))return send(404,{error:'Not found'});
+  const serial=url.searchParams.get('SN');if(!serialPattern.test(serial||''))return send(400,{error:'Invalid device serial'});
+  for(const [key,row] of seen)if(Date.now()-Date.parse(row.lastContact)>120000)seen.delete(key);
+  if(seen.has(serial)||seen.size<64)seen.set(serial,{serial,lastContact:new Date().toISOString(),address:req.socket.remoteAddress?.replace(/^::ffff:/,''),configured:receivers.has(serial)});
+  const receiver=receivers.get(serial);
+  if(!receiver){req.resume();return send(503,{error:'Device detected; register its private receiver connection file before syncing'});}
+  receiver.emit('request',req,res);
+ });
+ server.on('close',()=>{clearInterval(timer);for(const receiver of receivers.values())receiver.emit('close');});
+ return server;
+}

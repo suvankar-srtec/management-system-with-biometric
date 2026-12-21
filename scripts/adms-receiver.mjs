@@ -1,4 +1,5 @@
 import {startTemplateWorker} from './biometric-template-worker.mjs';
+import {createReceiverHub} from './biometric-receiver-hub.mjs';
 import http from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
@@ -106,6 +107,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    return send(200,`OK: ${rows.length}`);
   } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
  });
+ server.receiverStatus=()=>({cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),lastContact,punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count});
  server.on('close',()=>{cloud.stop();lifecycle.stop();db.close();});
  return server;
 }
@@ -113,7 +115,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const port=Number(process.env.ADMS_PORT||8081);
  if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid ADMS_PORT');
- const server=createReceiver({serial:process.env.ADMS_DEVICE_SERIAL,databasePath:resolve(process.env.ADMS_DATABASE_PATH||'data/biometric/attendance.sqlite'),probePath:process.env.ADMS_ENROLLMENT_PROBE_FILE});
+ const server=createReceiverHub({primarySerial:process.env.ADMS_DEVICE_SERIAL,primaryDatabasePath:resolve(process.env.ADMS_DATABASE_PATH||'data/biometric/attendance.sqlite'),createDeviceReceiver:createReceiver,probePath:process.env.ADMS_ENROLLMENT_PROBE_FILE});
  server.listen(port,process.env.ADMS_HOST||'0.0.0.0',()=>console.info(`ADMS receiver listening on ${port}; cloud sync uses data/biometric/cloud-config.json when present`));
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close());
 }

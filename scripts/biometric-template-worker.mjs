@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readConnectionFile} from './biometric-connection-file.mjs';
 import {resolve} from 'node:path';
 import {templateSnapshot,snapshotDigest} from '../lib/biometric-template-vault.mjs';
 export function runTemplateSdk(input,{spawnSdk=spawn}={}){
@@ -21,7 +21,7 @@ export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fe
  async function sync(){
   if(busy||stopped)return;busy=true;let job,send;
   try{
-   let config;try{config=JSON.parse(readFileSync(configPath,'utf8'));}catch{return;}
+   let config;try{config=readConnectionFile(configPath,serial);}catch{return;}
    const target=config.deviceSdk;if(!target?.enabled){configured=false;return;}
    const url=new URL(config.url);
    if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/api/biometric-sync'||url.search||url.hash||config.serial!==serial||!/^[a-f0-9]{64}$/.test(config.token||'')||!/^[A-Za-z0-9.-]{1,253}$/.test(target.host||'')||!Number.isInteger(target.port)||target.port<1||target.port>65535)throw Error('INVALID_SDK_CONFIGURATION');

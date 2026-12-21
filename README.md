@@ -188,6 +188,17 @@ account and queues the display name. Remote enrollment is capability-gated.
 
 ### Encrypted fingerprint backup and device cleanup
 
+Multiple terminals can use the same receiver address and port (8081). Device
+detection lists each serial separately. An unregistered terminal is visible in
+detection, but its uploads are rejected until its private cloud connection file
+is installed. Save each additional file as
+`data/biometric/cloud-config-SERIAL.json`; do not overwrite another terminal's
+file. The original `cloud-config.json` remains supported. Each serial has its
+own cloud credentials, attendance store and command queues. Allow each terminal's
+IP in the receiver firewall and give the terminals different LAN IP addresses.
+Configure `deviceSdk.host` separately in each connection file for SDK-based
+fingerprint backup and cleanup. Verify the serial before enabling its SDK host.
+
 The receiver backs up newly linked fingerprint templates and refreshes the backup
 before removing a deleted member or staff account from its assigned device.
 Backups are AES-256-GCM encrypted and stored as hexadecimal text in
