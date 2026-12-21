@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {startCloudSync} from './biometric-cloud-sync.mjs';
 import {enrollmentProbe} from './biometric-enrollment-probe.mjs';
 
-export function createReceiver({serial, databasePath,configPath=resolve('data/biometric/cloud-config.json'),cloudFetcher=fetch,cloudInterval=15000,probePath}) {
+export function createReceiver({serial, databasePath,configPath=resolve('data/biometric/cloud-config.json'),cloudFetcher=fetch,cloudInterval=15000,probePath,allowDeviceCommands=true}) {
  if(!/^[A-Za-z0-9_-]{1,64}$/.test(serial||''))throw new Error('Set ADMS_DEVICE_SERIAL to the device serial number');
  mkdirSync(dirname(databasePath),{recursive:true});
  const db=new DatabaseSync(databasePath);
@@ -55,7 +55,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     // No deletion commands or template requests. Never advance device stamps.
     return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=30\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nRealtime=1\nEncrypt=0\n`);
    }
-   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,(await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next()||'OK');
+   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,allowDeviceCommands?((await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next()||'OK'):'OK');
    if(endpoint==='/iclock/devicecmd'&&['GET','POST'].includes(req.method)){
     let result=url.searchParams;
     if(req.method==='POST'){

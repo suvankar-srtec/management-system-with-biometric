@@ -1,0 +1,55 @@
+import http from 'node:http';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createReceiver} from '../../scripts/adms-receiver.mjs';
+import {createReceiverHub} from '../../scripts/biometric-receiver-hub.mjs';
+
+export function cloudTestConnections(text,appOrigin='https://srtecbiometric.vercel.app'){
+ if(typeof text!=='string'||Buffer.byteLength(text)>65536)throw Error('Private device connections required');
+ let rows;try{rows=JSON.parse(text);}catch{throw Error('Invalid private device connections');}
+ if(!Array.isArray(rows)||!rows.length||rows.length>20)throw Error('Configure between 1 and 20 devices');
+ const serials=new Set(),expected=new URL(appOrigin);
+ if(expected.protocol!=='https:'||expected.username||expected.password||expected.pathname!=='/'||expected.search||expected.hash)throw Error('Invalid application origin');
+ return rows.map(row=>{
+  let url;try{url=new URL(row.url);}catch{throw Error('Invalid cloud sync URL');}
+  if(!/^[A-Za-z0-9_-]{1,64}$/.test(row.serial||'')||serials.has(row.serial)||!/^[a-f0-9]{64}$/.test(row.token||'')||url.origin!==expected.origin||url.username||url.password||url.pathname!=='/api/biometric-sync'||url.search||url.hash)throw Error('Invalid or duplicate device connection');
+  serials.add(row.serial);
+  // This Linux test never enables the Windows/LAN SDK or native device writes.
+  return {serial:row.serial,url:url.href,token:row.token,deviceSdk:{enabled:false}};
+ });
+}
+
+export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudInterval=15000,appOrigin}){
+ connections=cloudTestConnections(JSON.stringify(connections),appOrigin);
+ const directory=resolve(dataDirectory),configDirectory=resolve(directory,'connections');
+ mkdirSync(configDirectory,{recursive:true,mode:0o700});
+ for(const config of connections)writeFileSync(resolve(configDirectory,'cloud-config-'+config.serial+'.json'),JSON.stringify(config),{mode:0o600});
+ const allowed=new Set(connections.map(config=>config.serial));
+ const attendanceOnlyFetcher=async(url,options)=>{
+  const response=await fetcher(url,options);if(!response.ok)return response;
+  const body=await response.json();
+  return Response.json({...body,nameUpdates:[],enrollmentCommands:[],enrollmentCommand:null},{status:response.status});
+ };
+ const hub=createReceiverHub({primarySerial:connections[0].serial,primaryDatabasePath:resolve(directory,'attendance-'+connections[0].serial+'.sqlite'),configDirectory,cloudInterval,cloudFetcher:attendanceOnlyFetcher,createDeviceReceiver:options=>{
+  if(!allowed.has(options.serial))throw Error('Device not enabled for this test');
+  return createReceiver({...options,allowDeviceCommands:false});
+ }});
+ const server=http.createServer((request,response)=>{
+  if(request.url==='/readyz'&&request.method==='GET'){response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return response.end('{"ok":true,"mode":"cloud-attendance-test"}');}
+  hub.emit('request',request,response);
+ });
+ server.on('close',()=>hub.emit('close'));
+ return server;
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+ try{
+  const connections=cloudTestConnections(process.env.ADMS_CLOUD_CONFIGS,process.env.ADMS_APP_ORIGIN);
+  const port=Number(process.env.PORT||8081);if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid receiver port');
+  process.umask(0o077);
+  const server=createCloudTest({connections,dataDirectory:process.env.ADMS_DATA_DIR||'/var/lib/adms',appOrigin:process.env.ADMS_APP_ORIGIN});
+  server.listen(port,'0.0.0.0',()=>console.info('Cloud attendance test ready',{devices:connections.length,port}));
+  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close());
+ }catch{console.error('Cloud receiver startup failed. Check private connection settings and the persistent data directory.');process.exitCode=1;}
+}
