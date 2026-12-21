@@ -137,7 +137,7 @@ export default function Home() {
  if(busy)return;
   if(!await confirmMessage(record.userId?'Delete '+record.name+'? Their records will be kept and access disabled.':'Delete '+record.name+' ('+record.memberId+')? This removes the member from your lists and disables website access. Payment and attendance history will be retained. Fingerprints on the device will not be deleted.'))return;
   setBusy(true);setError('');
-  try{await api(record.userId?(record.role==='manager'?'managers':record.role==='supervisor'?'supervisors':'admins'):'members','DELETE',{id:record.id});if(!record.userId)setMembers(previous=>previous.filter(item=>item.id!==record.id));setManagers(previous=>previous.filter(item=>item.id!==record.id));setSupervisors(previous=>previous.filter(item=>item.id!==record.id));if(record.role==='admin')setRows(previous=>previous.filter(item=>item.id!==record.id));void load(me);showMessage('Deleted. All records have been retained.');}catch(e){showMessage(e.message);}finally{setBusy(false);}
+  try{await api(record.userId?(record.role==='manager'?'managers':record.role==='supervisor'?'supervisors':'admins'):'members','DELETE',{id:record.id});if(!record.userId)setMembers(previous=>previous.filter(item=>item.id!==record.id));else{setManagers(previous=>previous.filter(item=>item.id!==record.id));setSupervisors(previous=>previous.filter(item=>item.id!==record.id));}if(record.role==='admin')setRows(previous=>previous.filter(item=>item.id!==record.id));void load(me);showMessage('Deleted. All records have been retained.');}catch(e){showMessage(e.message);}finally{setBusy(false);}
  }
 
 
