@@ -128,7 +128,8 @@ export default function Home() {
  useEffect(()=>{const refresh=()=>{if(me)load(me).catch(e=>setError(e.message));};window.addEventListener('gym-members-changed',refresh);return()=>window.removeEventListener('gym-members-changed',refresh);},[me]);
  async function signIn(data){setBusy(true);setError('');try{const u=await api('login','POST',data);if(u.role==='admin')void import('./components/AdminHome');setMe(u);setDataLoading(true);void load(u).catch(e=>setError(e.message)).finally(()=>setDataLoading(false));}catch(e){if(!['MEMBERSHIP_EXPIRED','MEMBER_INACTIVE','SUBSCRIPTION_EXPIRED'].includes(e.code))setError(e.message);throw e;}finally{setBusy(false);}}
  async function useReturningMember(candidate){
-  if(candidate.archived)await api('returning-member','PATCH',{id:candidate.id,phone:candidate.phone});
+  const selected=await api('returning-member','PATCH',{id:candidate.id,phone:candidate.phone});
+  if(selected.renewalRequired){setModal(false);setEditingMember(null);setRenewingMember(selected);return;}
   const records=await api('members');const found=records.find(row=>row.id===candidate.id);
   if(!found)throw Error('Member is no longer available. Check the mobile number again.');
   setMembers(records);setEditingMember(found);setKind('members');setModal(true);void load(me);

@@ -5,12 +5,13 @@ import {returningMemberApi} from '../lib/returning-member-api.js';
 import {startExistingMemberEnrollment} from '../lib/existing-member-enrollment.mjs';
 env.loadEnvConfig(process.cwd());
 const sql=neon(process.env.DATABASE_URL),statements=[];
-const capture=(parts,...values)=>{statements.push(sql(parts,...values));return Promise.resolve([{id:42,memberId:'ME-TEST-42'}]);};
+const capture=(parts,...values)=>{statements.push(sql(parts,...values));return Promise.resolve([{id:42,memberId:'ME-TEST-42',archived:true,requiresRenewal:false}]);};
 const request=(method,body)=>new Request('https://app.test/api/returning-member',{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 await returningMemberApi(request('POST',{phone:'9876543210',country:'IN'}),{role:'manager',id:9,created_by:7,location_id:3},capture);
 const lookup=statements.pop();
 await returningMemberApi(request('PATCH',{id:42,phone:'+919876543210'}),{role:'manager',id:9,created_by:7,location_id:3},capture);
 const restore=statements.pop();
+const target=statements.pop();
 const enrollmentSql=(parts,...values)=>sql(parts,...values);
 const enrollment=[];enrollmentSql.transaction=async queries=>{enrollment.push(...queries);return [[],[]];};
 for(const [memberId,hash,branch] of [[42,'linked',3],[45,'existing',3],[45,'retry',3],[44,'wrong-branch',3],[43,'wrong-company',null]])await startExistingMemberEnrollment(enrollmentSql,{hash,deviceId:4,gym:7,actor:9,branch,memberId});
@@ -28,13 +29,14 @@ try{
  sql`CREATE TABLE gym_leads(id INTEGER,admin_id INTEGER,member_id INTEGER,activated_at TIMESTAMPTZ)`,
  sql`INSERT INTO gym_locations VALUES(3,7,'Branch'),(4,7,'Other branch')`,sql`INSERT INTO biometric_devices VALUES(4,7,3,'Test',TRUE,TRUE)`,
  sql`INSERT INTO members VALUES(42,'ME-TEST-42','One','+919876543210',7,3,now(),'Inactive','2020-01-01','2020-01-31'),(43,'ME-FORE-43','Foreign','+919876543210',99,3,now(),'Inactive','2020-01-01','2020-01-31'),(44,'ME-TEST-44','Other branch','+919876543210',7,4,now(),'Inactive','2020-01-01','2020-01-31'),(45,'ME-TEST-45','Unenrolled','+919876543211',7,3,NULL,'Active','2020-01-01','2020-01-31')`,
+ sql`ALTER TABLE members ADD COLUMN plan_id INTEGER,ADD COLUMN plan TEXT`,
  sql`INSERT INTO biometric_mappings VALUES(4,42,'ME-TEST-42',7,3)`,sql`INSERT INTO gym_leads VALUES(1,7,42,NULL)`,
- lookup,restore,...enrollment,
+ lookup,target,restore,...enrollment,
  sql`DO $fn$ BEGIN
- IF NOT EXISTS(SELECT 1 FROM members WHERE id=42 AND archived_at IS NULL AND status='Active' AND public_id='ME-TEST-42' AND valid_to='2020-01-31') THEN RAISE EXCEPTION 'Restoration changed identity or dates';END IF;
+ IF NOT EXISTS(SELECT 1 FROM members WHERE id=42 AND archived_at IS NOT NULL AND status='Inactive' AND public_id='ME-TEST-42' AND valid_to='2020-01-31') THEN RAISE EXCEPTION 'Expired member was restored without payment';END IF;
  IF EXISTS(SELECT 1 FROM members WHERE id IN(43,44) AND archived_at IS NULL) THEN RAISE EXCEPTION 'Restoration escaped scope';END IF;
  IF (SELECT count(*) FROM members)<>4 OR (SELECT count(*) FROM biometric_mappings)<>1 THEN RAISE EXCEPTION 'Duplicate account or changed mapping';END IF;
- IF EXISTS(SELECT 1 FROM gym_leads WHERE member_id=42 AND activated_at IS NULL) THEN RAISE EXCEPTION 'Lead remained pending after restoration';END IF;
+ IF EXISTS(SELECT 1 FROM gym_leads WHERE member_id=42 AND activated_at IS NOT NULL) THEN RAISE EXCEPTION 'Expired lead activated without payment';END IF;
  IF (SELECT count(*) FROM biometric_remote_jobs)<>1 OR NOT EXISTS(SELECT 1 FROM biometric_remote_jobs WHERE pin='ME-TEST-45' AND token_hash='existing') THEN RAISE EXCEPTION 'Existing-account enrollment duplicated or escaped scope';END IF;
  RAISE EXCEPTION 'RETURNING_MEMBER_TEST_PASSED_ROLLBACK';END $fn$`
  ]);

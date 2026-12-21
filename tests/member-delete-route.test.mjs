@@ -40,10 +40,10 @@ test('member deletion database errors stay inside the route error boundary',asyn
  assert.equal(result.status,503);assert.equal((await result.json()).error,'Unable to load data. Please retry.');
 });
 test('real returning-member route reaches the scoped lookup and restore handlers',async()=>{
- let calls=0;const sql=async(parts)=>{calls++;assert.match(parts.join('?'),calls===1?/FROM members m/:/UPDATE members SET archived_at=NULL/);return calls===1?[{id:42,memberId:'ME-TEST-42',archived:true}]:[{id:42,memberId:'ME-TEST-42'}];};
+ let calls=0;const sql=async(parts)=>{calls++;assert.match(parts.join('?'),calls<3?/FROM members m/:/UPDATE members SET archived_at=NULL/);return calls<3?[{id:42,memberId:'ME-TEST-42',archived:true,requiresRenewal:false}]:[{id:42,memberId:'ME-TEST-42'}];};
  const run=handler(sql);
  const lookup=await run(request('POST',{phone:'+919876543210'}),{params:{action:'returning-member'}});
  assert.equal(lookup.status,200);assert.equal((await lookup.json()).matches[0].id,42);
  const restored=await run(request('PATCH',{id:42,phone:'+919876543210'}),{params:{action:'returning-member'}});
- assert.equal(restored.status,200);assert.equal(calls,2);
+ assert.equal(restored.status,200);assert.equal(calls,3);
 });

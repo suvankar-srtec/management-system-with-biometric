@@ -26,3 +26,4 @@
 .total{padding:12px 14px;margin-top:14px}.total span{font-size:13px}.total small{margin-top:4px}.total strong{font-size:23px}.total .duration{display:flex;justify-content:flex-start;gap:8px;margin-bottom:5px;padding:0;border:0;background:transparent;font-size:13px}.actions{padding-top:12px;margin-top:14px}.actions button{min-height:40px;padding:9px 20px}
 @media(min-width:700px){.fields{grid-template-columns:repeat(4,minmax(0,1fr))}.plan{grid-column:span 2}.fields>label:nth-of-type(n+4){grid-column:span 2}}
 @media(max-width:699px){.dialog{width:min(580px,calc(100vw - 24px))!important;padding:16px!important}.fields{gap:10px 12px}.header{margin-bottom:12px}.total{margin-top:12px}.actions{margin-top:12px}}
+.renewalNotice{margin:0 0 18px;padding:12px 14px;border:1px solid #f2d49d;border-radius:9px;background:#fff7e9;color:#80511a;font-size:14px;line-height:1.6}

@@ -11,12 +11,21 @@ test('mobile lookup normalizes the number, includes archives and preserves share
  assert.doesNotMatch(query.text,/password|token_hash|ciphertext|\.template\b|UPDATE|INSERT/i);
 });
 test('manager lookup and restore are restricted to the assigned company and branch',async()=>{
- const captured=[];const manager={role:'manager',id:9,created_by:7,location_id:3};const sql=async(parts,...values)=>{captured.push({text:parts.join('?'),values});return [{id:42,memberId:'ME-TEST-42'}];};
+ const captured=[];const manager={role:'manager',id:9,created_by:7,location_id:3};const sql=async(parts,...values)=>{captured.push({text:parts.join('?'),values});return [{id:42,memberId:'ME-TEST-42',archived:true,requiresRenewal:false}];};
  await returningMemberApi(request('POST',{phone:'+919876543210',adminId:99,locationId:99}),manager,sql);
  assert.deepEqual(captured[0].values,[7,'+919876543210',false,3]);
  assert.equal((await returningMemberApi(request('PATCH',{id:42,phone:'+919876543210'}),manager,sql)).status,200);
- assert.deepEqual(captured[1].values,[42,7,'+919876543210',false,3,7]);assert.match(captured[1].text,/archived_at IS NOT NULL/);
- assert.doesNotMatch(captured[1].text,/SET[^;]*?(valid_to=|valid_from=|public_id=)|INSERT INTO|DELETE FROM/);
+ assert.deepEqual(captured[2].values,[42,7,'+919876543210',false,3,7]);assert.match(captured[2].text,/archived_at IS NOT NULL/);
+ assert.match(captured[2].text,/valid_to>=/);
+ assert.doesNotMatch(captured[2].text,/SET[^;]*?(valid_to=|valid_from=|public_id=)|INSERT INTO|DELETE FROM/);
+});
+
+test('expired returning members require payment without restoring their account or fingerprint',async()=>{
+ for(const archived of [true,false]){
+  let queries=0;const target={id:42,memberId:'ME-TEST-42',archived,requiresRenewal:true};
+  const response=await returningMemberApi(request('PATCH',{id:42,phone:'+919876543210'}),{role:'admin',id:7},async(parts)=>{queries++;assert.doesNotMatch(parts.join(''),/UPDATE|INSERT|DELETE/);return [target];});
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),{...target,renewalRequired:true,restoreAfterPayment:archived});assert.equal(queries,1);
+ }
 });
 test('restore does not create another member when the match changed or already restored',async()=>{
  assert.equal((await returningMemberApi(request('PATCH',{id:42,phone:'+919876543210'}),{role:'admin',id:7},async()=>[])).status,409);
