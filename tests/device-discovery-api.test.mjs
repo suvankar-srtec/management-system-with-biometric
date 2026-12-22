@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {deviceDiscoveryApi} from '../lib/device-discovery-api.js';
 import {discoverCloudDevices} from '../lib/biometric-cloud-discovery.mjs';
 const request=new Request('https://app.test/api/device-discovery');
-test('only company admins and superadmin can discover unassigned cloud devices',async()=>{
- for(const role of ['manager','supervisor','member'])assert.equal((await deviceDiscoveryApi(request,{role},()=>{throw Error('Unexpected query');})).status,403);
+test('only superadmin can discover unassigned cloud devices',async()=>{
+ for(const role of ['admin','manager','supervisor','member'])assert.equal((await deviceDiscoveryApi(request,{role},()=>{throw Error('Unexpected query');})).status,403);
  const result=await deviceDiscoveryApi(request,{role:'superadmin'},async()=>[{serial:'ASSIGNED'}],{discover:async()=>[{serial:'ASSIGNED',lastContact:'2026-12-22T10:00:00Z'},{serial:'NEW',lastContact:'2026-12-22T10:00:00Z'}]});
  assert.deepEqual(await result.json(),{devices:[{serial:'NEW',lastContact:'2026-12-22T10:00:00Z'}],assignedCount:1});assert.equal(result.headers.get('Cache-Control'),'private, no-store');
 });
