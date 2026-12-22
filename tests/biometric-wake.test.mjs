@@ -18,3 +18,9 @@ test('missing or insecure notification settings fail safely to normal polling',a
  assert.deepEqual(await notifyBiometricWorker({url:'ws://untrusted.test/restoration-wake',token:'a'.repeat(64)}),{notified:false});
  assert.deepEqual(await notifyBiometricWorker({url:undefined,token:undefined}),{notified:false});
 });
+
+test('authenticated cloud discovery returns contact metadata without triggering device operations',async()=>{
+ const server=http.createServer(),token='a'.repeat(64);let wakes=0;attachRestorationWake(server,{token,wake:()=>wakes++,discover:()=>[{serial:'UNASSIGNED',lastContact:'2026-12-22T10:00:00Z',token:'PRIVATE',address:'PRIVATE'}]});
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ try{const client=new WebSocket('ws://127.0.0.1:'+server.address().port+'/device-discovery',{headers:{Authorization:'Bearer '+token}});await once(client,'open');client.send('{"type":"discover"}');const [message]=await once(client,'message');assert.deepEqual(JSON.parse(message),{devices:[{serial:'UNASSIGNED',lastContact:'2026-12-22T10:00:00Z'}]});assert.equal(wakes,0);await once(client,'close');}finally{await new Promise(resolve=>server.close(resolve));}
+});

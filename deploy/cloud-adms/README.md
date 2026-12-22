@@ -55,7 +55,11 @@ server-only Vercel `BIOMETRIC_WAKE_URL` to the receiver's TLS WebSocket URL endi
 in `/restoration-wake`. Successful member deletion, returning-member selection and renewal notify
 the receiver after the database transaction has committed. Messages contain only
 `{"type":"wake"}`; no identity, attendance, fingerprint or database credentials
-are sent through this channel. The key authorizes only a queue check. Normal
+are sent through this channel. The key authorizes a queue check and contact-only
+device discovery. The separate `/device-discovery` socket returns serial numbers
+and recent contact times, without credentials, user records or fingerprints.
+The website exposes this list only to superadmin and filters assigned serials
+out of new-company device selection. No computer receiver is required. Normal
 device authentication and membership eligibility remain enforced by the API.
 
 Notifications time out quickly and fail back to periodic checks. Signals received

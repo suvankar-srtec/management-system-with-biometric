@@ -53,5 +53,6 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,configDirec
  });
  server.on('close',()=>{clearInterval(timer);for(const receiver of receivers.values())receiver.emit('close');});
  server.wakeRestorations=()=>{for(const receiver of receivers.values())receiver.wakeRestoration?.();};
+ server.detectedDevices=()=>contacts().map(({serial,lastContact})=>({serial,lastContact}));
  return server;
 }

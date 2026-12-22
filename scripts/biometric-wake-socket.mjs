@@ -1,21 +1,26 @@
 import {timingSafeEqual} from 'node:crypto';
 import {WebSocketServer} from 'ws';
-export function attachRestorationWake(server,{token,wake}){
+export function attachRestorationWake(server,{token,wake,discover=()=>[]}){
  if(!/^[a-f0-9]{64}$/.test(token||''))return;
  const expected=Buffer.from(token,'hex'),wss=new WebSocketServer({noServer:true,maxPayload:256,perMessageDeflate:false});
  let lastWake=0;
  server.on('upgrade',(request,socket,head)=>{
   const supplied=request.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
   socket.on('error',()=>{});
-  if(request.url!=='/restoration-wake'||request.headers.origin||!supplied||!timingSafeEqual(expected,Buffer.from(supplied,'hex'))||wss.clients.size>=16){socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');return;}
-  wss.handleUpgrade(request,socket,head,client=>wss.emit('connection',client));
+  if(!['/restoration-wake','/device-discovery'].includes(request.url)||request.headers.origin||!supplied||!timingSafeEqual(expected,Buffer.from(supplied,'hex'))||wss.clients.size>=16){socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');return;}
+  wss.handleUpgrade(request,socket,head,client=>wss.emit('connection',client,request));
  });
- wss.on('connection',client=>{
+ wss.on('connection',(client,request)=>{
   const deadline=setTimeout(()=>client.terminate(),5000);deadline.unref();
   let used=false;client.on('error',()=>{});client.on('close',()=>clearTimeout(deadline));
   client.on('message',(data,binary)=>{
    if(used||binary){client.close(1008);return;}used=true;
    let value;try{value=JSON.parse(data.toString());}catch{client.close(1008);return;}
+   if(request.url==='/device-discovery'){
+    if(value.type!=='discover'||Object.keys(value).length!==1){client.close(1008);return;}
+    const devices=discover().slice(0,64).map(({serial,lastContact})=>({serial,lastContact}));
+    client.send(JSON.stringify({devices}),()=>client.close(1000));return;
+   }
    if(value.type!=='wake'||Object.keys(value).length!==1){client.close(1008);return;}
    if(Date.now()-lastWake>=100){lastWake=Date.now();wake();}
    client.send('{"accepted":true}',()=>client.close(1000));

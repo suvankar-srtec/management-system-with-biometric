@@ -58,7 +58,7 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
   hub.emit('request',request,response);
  });
  server.on('close',()=>{clearTimeout(testTimer);hub.emit('close');});
- attachRestorationWake(server,{token:wakeToken,wake:()=>{console.info('Cloud restoration wake received');hub.wakeRestorations();}});
+ attachRestorationWake(server,{token:wakeToken,discover:()=>hub.detectedDevices(),wake:()=>{console.info('Cloud restoration wake received');hub.wakeRestorations();}});
  return server;
 }
 

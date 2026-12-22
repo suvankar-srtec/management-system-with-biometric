@@ -10,11 +10,11 @@ export default function AdminBiometricFields({adminId,value,onChange,disabled=fa
  async function detect(){
   setDetecting(true);setDetectionError('');
   try{
-   const response=await fetch('http://127.0.0.1:8081/discovery',{signal:AbortSignal.timeout(8000),cache:'no-store',credentials:'omit'});
-   const body=await response.json(),found=(Array.isArray(body.devices)?body.devices:body.serial?[body]:[]).filter(device=>/^[A-Za-z0-9_-]{1,64}$/.test(device.serial||''));if(!response.ok||!found.length)throw Error('No device contact');
+   const response=await fetch('/api/device-discovery',{signal:AbortSignal.timeout(10000),cache:'no-store'});
+   const body=await response.json(),found=(Array.isArray(body.devices)?body.devices:[]).filter(device=>/^[A-Za-z0-9_-]{1,64}$/.test(device.serial||''));if(!response.ok)throw Error(body.error||'Cloud receiver unavailable. Please retry.');if(!found.length)throw Error(body.assignedCount?'All detected devices are already assigned. Connect an unassigned device to the cloud receiver.':'No unassigned device has contacted the cloud receiver. Check the device’s internet connection and cloud server settings.');
    setDetectedDevices(found);
    onChange(current=>current?.mode==='new'?{...current,serial:found.length===1?found[0].serial:found.some(device=>device.serial===current.serial)?current.serial:''}:current);
-  }catch{setDetectionError('Device not detected. Keep the receiver running on this computer, connect the device, and allow local network access in your browser.');}
+  }catch(error){setDetectedDevices([]);setDetectionError(error.name==='TimeoutError'?'Cloud detection timed out. Please retry.':error.message);}
   finally{setDetecting(false);}
  }
  useEffect(()=>{if(value?.mode==='new'&&!value.serial)detect();},[value?.mode]);
