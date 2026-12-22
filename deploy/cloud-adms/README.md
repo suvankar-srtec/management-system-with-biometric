@@ -58,7 +58,7 @@ the receiver after the database transaction has committed. Messages contain only
 are sent through this channel. The key authorizes a queue check and contact-only
 device discovery. The separate `/device-discovery` socket returns serial numbers
 and recent contact times, without credentials, user records or fingerprints.
-The website exposes this list only to superadmin and filters assigned serials
+The website exposes this list only to company admins and superadmin and filters assigned serials
 out of new-company device selection. No computer receiver is required. Normal
 device authentication and membership eligibility remain enforced by the API.
 

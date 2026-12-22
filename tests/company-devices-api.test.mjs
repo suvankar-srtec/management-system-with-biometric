@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {companyDevicesApi} from '../lib/company-devices-api.js';
+const request=(method='GET',body,adminId=8)=>new Request('https://app.test/api/company-devices?adminId='+adminId,{method,headers:{origin:'https://app.test','content-type':'application/json'},...(body&&method!=='GET'?{body:JSON.stringify(body)}:{})});
+test('company admins cannot read or assign devices to another company',async()=>{
+ const sql=()=>{throw Error('Unexpected query');};
+ for(const method of ['GET','POST'])assert.equal((await companyDevicesApi(request(method,{},99),{role:'admin',id:8},sql)).status,403);
+ for(const role of ['member','manager','supervisor'])assert.equal((await companyDevicesApi(request(),{role,id:8},sql)).status,403);
+});
+test('the company device list returns every assigned device, without credentials',async()=>{
+ const result=await companyDevicesApi(request(),{role:'admin',id:8},async(parts,...values)=>{const query=parts.join('?');assert.ok(values.includes(8));assert.doesNotMatch(query,/token_hash|password|ciphertext/);if(query.includes('FROM users'))return [{id:8}];if(query.includes('FROM biometric_devices'))return [{id:1,serial:'FIRST'},{id:2,serial:'SECOND'}];return [{id:3,name:'Branch'}];});
+ assert.equal((await result.json()).devices.length,2);
+});
+test('adding a second device inserts its own record without replacing existing devices',async()=>{
+ const queries=[];const sql=(parts,...values)=>{const query=parts.join('?');if(query.startsWith('SELECT id FROM users'))return Promise.resolve([{id:8}]);if(query.startsWith('SELECT id FROM gym_locations'))return Promise.resolve([{id:3}]);return {query,values};};
+ sql.transaction=async items=>{queries.push(...items);return [[{id:2}],[]];};
+ const response=await companyDevicesApi(request('POST',{name:'Side entrance',serial:'SECOND',locationId:3,enabled:true,ipAddress:'192.168.0.191'}),{role:'admin',id:8},sql);
+ assert.equal(response.status,201);const body=await response.json();assert.equal(body.config.serial,'SECOND');assert.match(body.config.token,/^[a-f0-9]{64}$/);assert.match(queries[0].query,/INSERT INTO biometric_devices/);assert.doesNotMatch(queries.map(q=>q.query).join(' '),/DELETE FROM|SET serial=/);assert.ok(queries[1].values.includes('192.168.0.191'));
+});
+test('invalid IPs and requests from another origin cannot create devices',async()=>{
+ let writes=0;const sql=async()=>{writes++;return [{id:8}];};
+ assert.equal((await companyDevicesApi(request('POST',{name:'Device',serial:'SECOND',locationId:3,enabled:true,ipAddress:'not-an-ip'}),{role:'admin',id:8},sql)).status,400);
+ const foreign=new Request('https://app.test/api/company-devices?adminId=8',{method:'POST',headers:{origin:'https://other.test','content-type':'application/json'},body:'{}'});
+ assert.equal((await companyDevicesApi(foreign,{role:'admin',id:8},sql)).status,403);assert.equal(writes,2);
+});
