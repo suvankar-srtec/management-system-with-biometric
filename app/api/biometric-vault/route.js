@@ -1,6 +1,8 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
 import {database} from '../../../lib/db';
 import {biometricVaultApi} from '../../../lib/biometric-vault-api.js';
+import {after} from 'next/server';
+import {notifyBiometricWorker} from '../../../lib/biometric-wake.mjs';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function POST(request){
@@ -12,6 +14,8 @@ export async function POST(request){
   if(!device||!/^[a-f0-9]{64}$/.test(device.token_hash)||!timingSafeEqual(digest,Buffer.from(device.token_hash,'hex')))return Response.json({error:'Invalid device credentials'},{status:401});
   // Cleanup must remain available after an organization/device is disabled.
   // This endpoint grants access only to this device's lifecycle jobs/backups.
-  return await biometricVaultApi(request,device,sql);
+  const result=await biometricVaultApi(request,device,sql);
+  if(result.ok&&(await result.clone().json()).copyQueued)after(()=>notifyBiometricWorker());
+  return result;
  }catch{return Response.json({error:'Fingerprint backup service unavailable'},{status:503});}
 }

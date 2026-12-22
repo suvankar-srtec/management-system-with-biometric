@@ -16,13 +16,13 @@ test('template backup is authenticated encrypted hexadecimal text and round-trip
 test('snapshot validation rejects privileged users, duplicate fingers, wrong device and oversized templates',()=>{
  for(const bad of [{...snapshot,serial:'FOREIGN'},{...snapshot,profile:{...snapshot.profile,privilege:3}},{...snapshot,fingers:[...snapshot.fingers,...snapshot.fingers]},{...snapshot,fingers:[{...snapshot.fingers[0],template:'a'.repeat(65537)}]}])assert.throws(()=>templateSnapshot(bad,snapshot));
 });
-function fixture({ack=true,op='remove',sdkFailure=null,adms=false,absent=false,renewed=true,removeConfirmed=true}={}){
+function fixture({ack=true,op='remove',sdkFailure=null,adms=false,absent=false,renewed=true,removeConfirmed=true,manualCopy=false}={}){
  const folder=mkdtempSync(join(tmpdir(),'template-worker-')),configPath=join(folder,'config.json');
  writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'TEST',token:'a'.repeat(64),deviceSdk:{enabled:!adms,host:'192.168.0.190',port:4370},...(adms?{deviceAdms:{enabled:true}}:{})}));
  const steps=[];let complete=false;
  const worker=startTemplateWorker({serial:'TEST',configPath,interval:999999,sdk:async input=>{steps.push('sdk:'+input.action);if(sdkFailure)throw Error(sdkFailure);return input.action==='export'?{ok:true,exists:!absent,snapshot}:input.action==='remove'?{ok:true,removed:removeConfirmed}:{ok:true,restored:true};},fetcher:async(url,options)=>{
   assert.equal(url.pathname,'/api/biometric-vault');const body=JSON.parse(options.body);steps.push('cloud:'+body.action);
-  if(body.action==='claim'){if(adms){assert.equal(body.restoreOnly,true);assert.equal(body.archivedRemoval,true);}return Response.json({job:{...job,operation:op,...(op==='restore'?{snapshot}: {})}});}
+  if(body.action==='claim'){if(adms){assert.equal(body.restoreOnly,true);assert.equal(body.archivedRemoval,true);}return Response.json({job:{...job,operation:op,manualCopy,...(op==='restore'?{snapshot}: {})}});}
   if(body.action==='renew')return Response.json({renewed});
   if(body.action==='backup')return Response.json({backupVerified:ack,digest:ack?snapshotDigest(snapshot):'wrong'});
   if(body.action==='complete'){if(absent)assert.equal(body.absent,true);complete=true;return Response.json({completed:true});}
@@ -64,4 +64,9 @@ test('initial enrollment backup stores the fingerprint without deleting or rewri
 });
 test('native failure stays pending and exposes only a bounded diagnostic code',async()=>{
  const f=fixture({sdkFailure:'raw private payload'});try{await f.worker.sync();assert.equal(f.complete(),false);assert.equal(f.worker.status().lastError,'LIFECYCLE_UNAVAILABLE');assert.equal(f.steps.at(-1),'cloud:failed');}finally{f.close();}
+});
+
+test('cloud backups run only for an explicit manual copy and never delete the source',async()=>{
+ const f=fixture({adms:true,op:'backup',manualCopy:true});try{await f.worker.sync();assert.equal(f.complete(),true);assert.deepEqual(f.steps,['cloud:claim','sdk:export','cloud:backup','cloud:renew','cloud:complete']);}finally{f.close();}
+ const blocked=fixture({adms:true,op:'backup'});try{await blocked.worker.sync();assert.equal(blocked.complete(),false);assert.equal(blocked.steps.includes('sdk:export'),false);}finally{blocked.close();}
 });

@@ -34,7 +34,7 @@ try{
  await sql.transaction([
  sql`CREATE SCHEMA template_vault_rollback_test`,sql`SET LOCAL search_path TO template_vault_rollback_test`,
  sql`CREATE TABLE users(id INTEGER PRIMARY KEY,archived_at TIMESTAMPTZ,phone TEXT)`,
- sql`CREATE TABLE members(id INTEGER PRIMARY KEY,archived_at TIMESTAMPTZ,phone TEXT,status TEXT DEFAULT 'Active',valid_from DATE DEFAULT CURRENT_DATE,valid_to DATE DEFAULT CURRENT_DATE+30)`,
+ sql`CREATE TABLE members(id INTEGER PRIMARY KEY,admin_id INTEGER DEFAULT 7,archived_at TIMESTAMPTZ,phone TEXT,status TEXT DEFAULT 'Active',valid_from DATE DEFAULT CURRENT_DATE,valid_to DATE DEFAULT CURRENT_DATE+30)`,
  sql`CREATE TABLE biometric_devices(id INTEGER PRIMARY KEY)`,
  sql`CREATE TABLE biometric_mappings(device_id INTEGER,pin TEXT,admin_id INTEGER,location_id INTEGER,member_id INTEGER,user_id INTEGER)`,
  sql`CREATE TABLE biometric_remote_jobs(device_id INTEGER,dispatched_at TIMESTAMPTZ,return_code INTEGER,expires_at TIMESTAMPTZ)`,sql`CREATE FUNCTION gym_account_enabled(INTEGER) RETURNS BOOLEAN LANGUAGE SQL AS 'SELECT TRUE'`,...ddl,

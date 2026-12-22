@@ -41,6 +41,29 @@ unclaimed backup jobs do not block removal; deletion captures a fresh backup.
 It does not enable expiry-based gate blocking, new fingerprint enrollment, or
 standalone backup collection. A user without a saved fingerprint needs enrollment.
 
+## Manual copies between assigned devices
+
+The admin's **Device info → Manual sync** action selects source users and a
+destination by name and serial. It never automatically copies users to every
+assigned reader. Both devices must be enabled and assigned to the same company
+and branch; the account must remain eligible. Superadmin alone assigns devices.
+
+Run `node scripts/migrate-biometric-manual-sync.mjs` before deploying this mode.
+Only explicitly requested copy jobs enable a cloud source backup. The worker
+reads and confirms the source's encrypted backup, then the API atomically creates
+the destination mapping, separately encrypted backup and restore job. It copies
+the same User ID, name and fingerprints, without copying card or password access.
+The source stays intact. Destination completion requires the existing exact
+fingerprint read-back. Different existing fingerprints/identities are refused.
+Copied mappings do not participate in automatic returning-user restoration:
+after deletion and reactivation only the original reader is restored; copying
+back to another reader requires another explicit manual request. Deletion still
+removes the user from every mapped reader. Pending copies are cancelled if the
+account is archived, so they cannot delay device cleanup.
+Normal initial backup jobs remain outside cloud processing unless selected for
+a manual copy. Each device still requires its own private receiver connection
+and inclusion in `ADMS_MANAGED_SERIALS`; disabled readers cannot be destinations.
+
 For deletion, the transport issues a single-use receipt for its freshly queried
 snapshot. The worker can reuse that read for at most five seconds while saving
 the backup and renewing its lease. An expired receipt, cancellation, another
