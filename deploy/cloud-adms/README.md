@@ -127,6 +127,24 @@ Before production use, verify device authentication, transport protection, expir
 enforcement, enrollment, template retention/deletion and relay behavior separately.
 Never expose TCP 4370 on the local router to make this test work.
 
+## Device release and reallocation
+
+Run `node scripts/migrate-device-allocation.mjs` before deploying device release.
+The red Delete action releases the assignment, disables cloud access and cancels
+its pending lifecycle/enrollment work. It retains historical rows and encrypted
+backups under the old assignment ID. A signed release notification cancels queued
+receiver operations only when its allocation hash matches the current private
+connection, so a delayed notification cannot cancel a newer assignment.
+
+Superadmin's Device info lists released serials under Available for allocation,
+even while offline. Only superadmin can reallocate them. The operator must reset
+the physical reader's old users, fingerprints and attendance logs and confirm
+this before reallocation. Reallocation creates a new assignment ID and private
+connection key. The old company's connection cannot authenticate as that new
+assignment. Local receiver queues are separated by connection key; existing
+queues are preserved for unchanged allocations and never replayed into a new one.
+Delete does not itself factory-reset the reader or erase attendance history.
+
 Trial services can stop when their credit or time allowance ends. Before stopping
 the service or removing its volume, verify all acknowledged events reached the
 cloud database and return the terminal to a working receiver if needed.

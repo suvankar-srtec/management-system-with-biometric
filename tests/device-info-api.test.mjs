@@ -8,7 +8,7 @@ test('device info is restricted to admins and superadmins without exposing recei
  assert.deepEqual(values,[false,13]);assert.equal(result.headers.get('Cache-Control'),'private, no-store');assert.equal((await result.json()).devices[0].serial,'TEST');
 });
 test('superadmin lists assigned devices across companies; mutation methods are refused',async()=>{
- await deviceInfoApi(request,{role:'superadmin',id:1},async(parts,...values)=>{assert.deepEqual(values,[true,1]);return [];});
+ await deviceInfoApi(request,{role:'superadmin',id:1},async(parts,...values)=>{assert.deepEqual(values,parts.join('?').includes('DISTINCT ON')?[]:[true,1]);return [];});
  const result=await deviceInfoApi(new Request(request.url,{method:'POST'}),{role:'admin'},()=>{throw Error('Unexpected query');});assert.equal(result.status,405);
 });
 

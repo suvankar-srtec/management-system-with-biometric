@@ -24,3 +24,8 @@ test('authenticated cloud discovery returns contact metadata without triggering 
  server.listen(0,'127.0.0.1');await once(server,'listening');
  try{const client=new WebSocket('ws://127.0.0.1:'+server.address().port+'/device-discovery',{headers:{Authorization:'Bearer '+token}});await once(client,'open');client.send('{"type":"discover"}');const [message]=await once(client,'message');assert.deepEqual(JSON.parse(message),{devices:[{serial:'UNASSIGNED',lastContact:'2026-12-22T10:00:00Z'}]});assert.equal(wakes,0);await once(client,'close');}finally{await new Promise(resolve=>server.close(resolve));}
 });
+
+test('authenticated release signals identify an allocation and cannot act as a generic wake',async()=>{
+ const server=http.createServer(),token='a'.repeat(64),signals=[];let wakes=0;attachRestorationWake(server,{token,wake:()=>wakes++,release:value=>signals.push(value)});server.listen(0,'127.0.0.1');await once(server,'listening');
+ try{const client=new WebSocket('ws://127.0.0.1:'+server.address().port+'/device-release',{headers:{Authorization:'Bearer '+token}});await once(client,'open');client.send(JSON.stringify({type:'release',serial:'TEST',tokenHash:'b'.repeat(64)}));const [message]=await once(client,'message');assert.deepEqual(JSON.parse(message),{accepted:true});await once(client,'close');assert.deepEqual(signals,[{serial:'TEST',tokenHash:'b'.repeat(64)}]);assert.equal(wakes,0);}finally{await new Promise(resolve=>server.close(resolve));}
+});

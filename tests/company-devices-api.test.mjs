@@ -36,3 +36,10 @@ test('admins can only toggle their own assigned readers without editing serials 
  const rejected=await companyDevicesApi(request('PATCH',{deviceId:4,enabled:false,serial:'OTHER'}),{role:'admin',id:8},async()=>[{id:8}]);assert.equal(rejected.status,400);
  const missing=await companyDevicesApi(request('PATCH',{deviceId:99,enabled:false}),{role:'admin',id:8},async parts=>parts.join('?').includes('FROM users')?[{id:8}]:[]);assert.equal(missing.status,404);
 });
+
+test('deleting an assigned device releases it, cancels pending jobs and hides its connection hash',async()=>{
+ let calls=0;const result=await companyDevicesApi(request('DELETE',{deviceId:4}),{role:'admin',id:8},async(parts,...values)=>{if(++calls===1)return [{id:8}];const query=parts.join('?');assert.match(query,/SET enabled=FALSE,released_at=now/);assert.match(query,/AND admin_id=/);assert.match(query,/DEVICE_RELEASED/);assert.match(query,/biometric_remote_jobs/);assert.doesNotMatch(query,/DELETE FROM/);assert.deepEqual(values,[4,8]);return [{id:4,serial:'RELEASED',token_hash:'a'.repeat(64)}];});
+ assert.equal(result.status,200);assert.deepEqual(await result.json(),{released:true,device:{id:4,serial:'RELEASED'}});assert.deepEqual(result.deviceRelease,{serial:'RELEASED',tokenHash:'a'.repeat(64)});
+ const foreign=await companyDevicesApi(request('DELETE',{deviceId:99}),{role:'admin',id:8},async parts=>parts.join('?').includes('FROM users')?[{id:8}]:[]);assert.equal(foreign.status,404);
+ const invalid=await companyDevicesApi(request('DELETE',{deviceId:4,adminId:99}),{role:'admin',id:8},async()=>[{id:8}]);assert.equal(invalid.status,400);
+});

@@ -13,7 +13,7 @@ export async function POST(request){
   const serial=request.headers.get('x-device-serial');
   if(!token||!serial||!/^[A-Za-z0-9_-]{1,64}$/.test(serial))return reply({error:'Device credentials required'},401);
   const sql=database();
-  const [device]=await sql`SELECT d.*,gym_subscription_active(d.admin_id) AND gym_account_enabled(d.admin_id) AS allowed FROM biometric_devices d WHERE serial=${serial} AND enabled=TRUE`;
+  const [device]=await sql`SELECT d.*,gym_subscription_active(d.admin_id) AND gym_account_enabled(d.admin_id) AS allowed FROM biometric_devices d WHERE serial=${serial} AND enabled=TRUE AND released_at IS NULL`;
   const digest=createHash('sha256').update(token).digest('hex');
   if(!device||!timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(device.token_hash,'hex')))return reply({error:'Invalid device credentials'},401);
   if(!device.allowed)return reply({error:'Organization access is disabled'},403);

@@ -2,6 +2,7 @@ import {ensureBiometricVaultSchema} from './biometric-vault-schema.mjs';
 import {ensureBiometricRestoreSchema} from './biometric-restore-schema.mjs';
 import {ensureBiometricEnrollmentSchema} from './biometric-enrollment-schema.mjs';
 import {ensureBiometricNameSchema} from './biometric-name-schema.mjs';
+import {ensureDeviceAllocationSchema} from './biometric-allocation-schema.mjs';
 export async function ensureBiometricSchema(sql){
  await sql.transaction([
   sql`CREATE TABLE IF NOT EXISTS biometric_devices(
@@ -77,6 +78,7 @@ export async function ensureBiometricSchema(sql){
    END IF;
   END $fn$`
  ]);
+ await ensureDeviceAllocationSchema(sql);
  await ensureBiometricEnrollmentSchema(sql);
  await ensureBiometricNameSchema(sql);
  await ensureBiometricVaultSchema(sql);

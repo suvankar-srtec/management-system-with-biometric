@@ -114,6 +114,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  });
  server.receiverStatus=()=>({cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),lastContact,punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count});
  server.wakeRestoration=()=>{void lifecycle.sync();};
+ server.cancelDeviceWork=()=>admsTransport?.cancel();
  server.on('close',()=>{admsTransport?.stop();cloud.stop();lifecycle.stop();db.close();});
  return server;
 }

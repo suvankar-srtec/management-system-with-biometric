@@ -7,6 +7,8 @@ import {createReceiverHub} from '../../scripts/biometric-receiver-hub.mjs';
 import {createAdmsTransport} from '../../scripts/biometric-adms-transport.mjs';
 import {templateSnapshot} from '../../lib/biometric-template-vault.mjs';
 import {attachRestorationWake} from '../../scripts/biometric-wake-socket.mjs';
+import {allocationDatabasePath} from '../../scripts/biometric-allocation-store.mjs';
+import {createHash} from 'node:crypto';
 
 export function cloudTestConnections(text,appOrigin='https://srtecbiometric.vercel.app'){
  if(typeof text!=='string'||Buffer.byteLength(text)>65536)throw Error('Private device connections required');
@@ -30,6 +32,7 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
  for(const config of connections)if(managed.has(config.serial))config.deviceAdms={enabled:true};
  const directory=resolve(dataDirectory),configDirectory=resolve(directory,'connections');
  mkdirSync(configDirectory,{recursive:true,mode:0o700});
+ const databasePaths=new Map(connections.map(config=>[config.serial,allocationDatabasePath(directory,config,resolve(configDirectory,'cloud-config-'+config.serial+'.json'))]));
  for(const config of connections)writeFileSync(resolve(configDirectory,'cloud-config-'+config.serial+'.json'),JSON.stringify(config),{mode:0o600});
  const allowed=new Set(connections.map(config=>config.serial));
  let transport=null,testTimer;
@@ -44,7 +47,7 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
   const body=await response.json();
   return Response.json({...body,nameUpdates:[],enrollmentCommands:[],enrollmentCommand:null},{status:response.status});
  };
- const hub=createReceiverHub({primarySerial:connections[0].serial,primaryDatabasePath:resolve(directory,'attendance-'+connections[0].serial+'.sqlite'),configDirectory,cloudInterval,cloudFetcher:attendanceOnlyFetcher,createDeviceReceiver:options=>{
+ const hub=createReceiverHub({primarySerial:connections[0].serial,primaryDatabasePath:databasePaths.get(connections[0].serial),databasePathFor:serial=>databasePaths.get(serial),configDirectory,cloudInterval,cloudFetcher:attendanceOnlyFetcher,createDeviceReceiver:options=>{
   if(!allowed.has(options.serial))throw Error('Device not enabled for this test');
   if(restoreTest?.serial===options.serial){transport=createAdmsTransport({serial:options.serial,onStatus:state=>console.info('ADMS controlled test phase',state)});testTimer=setTimeout(async()=>{
    try{if(Date.now()>=restoreTest.expiresAt)return;const result=await transport.invoke({serial:options.serial,pin:restoreTest.pin,action:restoreTest.action==='query'?'export':'restore',...(restoreTest.snapshot?{snapshot:restoreTest.snapshot}:{})});console.info('ADMS controlled test complete',{pin:restoreTest.pin,action:restoreTest.action,exists:result.exists,fingerprintCount:result.snapshot?.fingers.length,restored:result.restored});}
@@ -58,7 +61,7 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
   hub.emit('request',request,response);
  });
  server.on('close',()=>{clearTimeout(testTimer);hub.emit('close');});
- attachRestorationWake(server,{token:wakeToken,discover:()=>hub.detectedDevices(),wake:()=>{console.info('Cloud restoration wake received');hub.wakeRestorations();}});
+ attachRestorationWake(server,{token:wakeToken,discover:()=>hub.detectedDevices(),release:signal=>{const config=connections.find(config=>config.serial===signal.serial);if(config&&createHash('sha256').update(config.token).digest('hex')===signal.tokenHash)hub.cancelDeviceWork(signal.serial);},wake:()=>{console.info('Cloud restoration wake received');hub.wakeRestorations();}});
  return server;
 }
 

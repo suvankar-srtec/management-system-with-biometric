@@ -12,3 +12,8 @@ test('cloud discovery failures do not expose credentials or pretend the device i
  const result=await deviceDiscoveryApi(request,{role:'superadmin'},async()=>[],{discover:async()=>{throw Error('secret');}});assert.equal(result.status,503);assert.doesNotMatch(JSON.stringify(await result.json()),/secret/);
  await assert.rejects(discoverCloudDevices({url:'ws://insecure.test/restoration-wake',token:'a'.repeat(64)}),/not configured/);
 });
+
+test('released readers remain available to superadmin while offline and require reset confirmation',async()=>{
+ const response=await deviceDiscoveryApi(request,{role:'superadmin'},async parts=>parts.join('?').includes('DISTINCT ON')?[{serial:'RELEASED',name:'Reader',address:'192.168.0.191'}]:[],{discover:async()=>{throw Error('Offline');}});
+ assert.equal(response.status,200);assert.deepEqual((await response.json()).devices,[{serial:'RELEASED',name:'Reader',address:'192.168.0.191',requiresReset:true}]);
+});
