@@ -6,6 +6,7 @@ import {createReceiver} from '../../scripts/adms-receiver.mjs';
 import {createReceiverHub} from '../../scripts/biometric-receiver-hub.mjs';
 import {createAdmsTransport} from '../../scripts/biometric-adms-transport.mjs';
 import {templateSnapshot} from '../../lib/biometric-template-vault.mjs';
+import {attachRestorationWake} from '../../scripts/biometric-wake-socket.mjs';
 
 export function cloudTestConnections(text,appOrigin='https://srtecbiometric.vercel.app'){
  if(typeof text!=='string'||Buffer.byteLength(text)>65536)throw Error('Private device connections required');
@@ -22,7 +23,7 @@ export function cloudTestConnections(text,appOrigin='https://srtecbiometric.verc
  });
 }
 
-export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudInterval=15000,appOrigin,restoreTest,managedSerials=[]}){
+export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudInterval=15000,appOrigin,restoreTest,managedSerials=[],wakeToken}){
  connections=cloudTestConnections(JSON.stringify(connections),appOrigin);
  if(!Array.isArray(managedSerials)||managedSerials.some(serial=>!connections.some(config=>config.serial===serial)))throw Error('Select configured devices for cloud restoration');
  const managed=new Set(managedSerials);
@@ -57,6 +58,7 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
   hub.emit('request',request,response);
  });
  server.on('close',()=>{clearTimeout(testTimer);hub.emit('close');});
+ attachRestorationWake(server,{token:wakeToken,wake:()=>{console.info('Cloud restoration wake received');hub.wakeRestorations();}});
  return server;
 }
 
@@ -67,7 +69,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   process.umask(0o077);
   const restoreTest=process.env.ADMS_RESTORE_TEST?JSON.parse(process.env.ADMS_RESTORE_TEST):undefined;
   const managedSerials=process.env.ADMS_MANAGED_SERIALS?JSON.parse(process.env.ADMS_MANAGED_SERIALS):[];
-  const server=createCloudTest({connections,dataDirectory:process.env.ADMS_DATA_DIR||'/var/lib/adms',appOrigin:process.env.ADMS_APP_ORIGIN,restoreTest,managedSerials});
+  const server=createCloudTest({connections,dataDirectory:process.env.ADMS_DATA_DIR||'/var/lib/adms',appOrigin:process.env.ADMS_APP_ORIGIN,restoreTest,managedSerials,wakeToken:process.env.BIOMETRIC_WAKE_TOKEN});
   server.listen(port,'0.0.0.0',()=>console.info('Cloud attendance test ready',{devices:connections.length,port}));
   for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close());
  }catch{console.error('Cloud receiver startup failed. Check private connection settings and the persistent data directory.');process.exitCode=1;}

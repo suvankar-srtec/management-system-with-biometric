@@ -37,6 +37,20 @@ This mode processes restoration only. It does not enable untested automatic
 cloud deletion, expiry-based gate blocking, new fingerprint enrollment, or backup
 collection. A user without a saved compatible fingerprint still needs enrollment.
 
+### Immediate queue notification
+
+Set the same dedicated `BIOMETRIC_WAKE_TOKEN` in Vercel and Railway, and set the
+server-only Vercel `BIOMETRIC_WAKE_URL` to the receiver's TLS WebSocket URL ending
+in `/restoration-wake`. Successful returning-member selection and renewal notify
+the receiver after the database transaction has committed. Messages contain only
+`{"type":"wake"}`; no identity, attendance, fingerprint or database credentials
+are sent through this channel. The key authorizes only a queue check. Normal
+device authentication and membership eligibility remain enforced by the API.
+
+Notifications time out quickly and fail back to periodic checks. Signals received
+while a restoration is running are coalesced into a follow-up check, avoiding
+parallel device operations. Device communication remains ADMS HTTP polling.
+
 ## Railway deployment
 
 1. Use an available free/trial workspace. Do not upgrade the plan or attach a

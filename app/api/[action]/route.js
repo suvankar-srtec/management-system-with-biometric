@@ -1,4 +1,5 @@
 import {returningMemberApi} from '../../../lib/returning-member-api.js';
+import {notifyBiometricWorker} from '../../../lib/biometric-wake.mjs';
 import {deleteMemberApi} from '../../../lib/member-delete-api.js';
 import {biometricEnrollmentError,enrollmentTokenHash} from '../../../lib/biometric-enrollment.mjs';
 import {parseAdminBiometric,prepareAdminBiometricWrite,createAdminWithBiometric,receiverConfig} from '../../../lib/admin-biometric.mjs';
@@ -108,7 +109,7 @@ try {
  sql=withAuditActor(sql,u);
  if(['trainers','trainer-access','trainer-workspace','trainer-member-pass'].includes(action))return await trainerApi(action,req,u,sql);
  if(action==='account-plan')return await accountPlanApi(req,u,sql);
- if(action==='returning-member')return await returningMemberApi(req,u,sql);
+ if(action==='returning-member'){const result=await returningMemberApi(req,u,sql);if(req.method==='PATCH'&&result.ok){const selected=await result.clone().json();if(!selected.renewalRequired)after(()=>notifyBiometricWorker());}return result;}
  if(action==='member-transfer')return await memberTransferApi(req,u,sql);
  if(action==='today-attendance')return await todayAttendanceApi(req,u,sql);
  if(action==='plan-custom-fields')return await planCustomFieldsApi(req,u,sql);
@@ -122,7 +123,7 @@ try {
  if(action==='employee-details')return await employeeDetails(req,u,sql);
  if(action==='member-queries')return memberQueriesApi(req,u,sql);
  if(action==='membership-addons')return membershipAddonsApi(req,u,sql);
- if(action==='membership-renew'){const result=await advanceRenewal(req,u,sql);if(result.status===201){const payment=await result.clone().json();after(async()=>{try{await sendPaymentPass(sql,u,{paymentId:payment.id});}catch{console.error('Automatic renewal WhatsApp delivery failed');}});}return result;}
+ if(action==='membership-renew'){const result=await advanceRenewal(req,u,sql);if(result.status===201){after(()=>notifyBiometricWorker());const payment=await result.clone().json();after(async()=>{try{await sendPaymentPass(sql,u,{paymentId:payment.id});}catch{console.error('Automatic renewal WhatsApp delivery failed');}});}return result;}
  if(action==='member-groups')return memberGroupsApi(req,u,sql);
  if(action==='lead-followups')return leadFollowupsApi(req,u,sql);
  if(action==='leads')return leadsApi(req,u,sql);

@@ -52,5 +52,6 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,configDirec
   receiver.emit('request',req,res);
  });
  server.on('close',()=>{clearInterval(timer);for(const receiver of receivers.values())receiver.emit('close');});
+ server.wakeRestorations=()=>{for(const receiver of receivers.values())receiver.wakeRestoration?.();};
  return server;
 }

@@ -18,7 +18,7 @@ function handler(sql,user={id:8,role:'admin',account_enabled:true,password_ready
  const response=(body,status=200)=>Response.json(body,{status});
  return runInNewContext(source.slice(node.start,node.end)+';handle',{response,fail:(error,status)=>response({error},status),...organizationAccess,
   database:()=>sql,staffSessionRecord:async()=>user,staffSessionError,isTrainer,sameRequestOrigin,withAuditActor:sql=>sql,
-  deleteMemberApi,returningMemberApi,normalizeEmail,subscriptionError,URL,console:{error(){}},SyntaxError,Error});
+  deleteMemberApi,returningMemberApi,normalizeEmail,subscriptionError,after:callback=>void callback(),notifyBiometricWorker:async()=>({notified:true}),URL,console:{error(){}},SyntaxError,Error});
 }
 function request(method,body,origin='https://app.test'){
  const req=new Request('https://app.test/api/members',{method,headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});

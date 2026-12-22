@@ -17,9 +17,9 @@ export function runTemplateSdk(input,{spawnSdk=spawn}={}){
  });
 }
 export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fetch,sdk=runTemplateSdk,cancelSdk=()=>{}}){
- let busy=false,stopped=false,lastRun=null,lastError=null,configured=false;
+ let busy=false,stopped=false,lastRun=null,lastError=null,configured=false,rerun=false;
  async function sync(){
-  if(busy||stopped)return;busy=true;let job,send,heartbeat,renewing=false,leaseLost=false;
+  if(stopped)return;if(busy){rerun=true;return;}busy=true;let job,send,heartbeat,renewing=false,leaseLost=false;
   try{
    let config;try{config=readConnectionFile(configPath,serial);}catch{return;}
    const adms=config.deviceAdms?.enabled===true;
@@ -58,7 +58,7 @@ export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fe
    }
    lastRun=new Date().toISOString();lastError=null;
   }catch(error){lastError=/^[A-Z_]{1,40}$/.test(error.message)?error.message:'LIFECYCLE_UNAVAILABLE';if(job&&send)try{await send({action:'failed',id:job.id,leaseToken:job.leaseToken,code:lastError});}catch{}}
-  finally{clearInterval(heartbeat);busy=false;}
+  finally{clearInterval(heartbeat);busy=false;if(rerun&&!stopped){rerun=false;queueMicrotask(()=>void sync());}}
  }
  const timer=setInterval(()=>void sync(),interval);timer.unref();
  return {sync,stop(){stopped=true;clearInterval(timer);},status(){return {configured,busy,lastRun,lastError};}};
