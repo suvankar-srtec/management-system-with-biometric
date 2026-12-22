@@ -1,12 +1,12 @@
-import {randomInt} from 'node:crypto';
+import {randomInt,randomBytes} from 'node:crypto';
 import {templateSnapshot,snapshotDigest} from '../lib/biometric-template-vault.mjs';
 
-export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()=>{}}){
- let operation=null,closed=false;
+export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()=>{},now=Date.now}){
+ let operation=null,closed=false,preparedRemoval=null;
  const commands=new Map();
  const status=phase=>onStatus({phase,pin:operation?.pin});
  function finish(error){if(!operation)return;const current=operation;operation=null;clearTimeout(current.timer);clearTimeout(current.quietTimer);commands.clear();if(error)current.reject(error);else current.resolve(current.records);}
- function settled(){if(!operation||[...commands.values()].some(command=>command.code===null))return;clearTimeout(operation.quietTimer);operation.quietTimer=setTimeout(()=>finish(),quiet);}
+ function settled(){if(!operation||[...commands.values()].some(command=>command.code===null))return;clearTimeout(operation.quietTimer);operation.quietTimer=setTimeout(()=>finish(),[...commands.values()].every(command=>command.text.startsWith('DATA DELETE '))?0:quiet);}
  function run(pin,texts){
   if(closed||operation)return Promise.reject(Error('ADMS_TRANSPORT_BUSY'));
   return new Promise((resolve,reject)=>{
@@ -32,17 +32,25 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
  return {
   next(){const pending=[...commands].filter(([,command])=>!command.sent);if(!pending.length)return null;for(const [,command]of pending)command.sent=true;return pending.map(([id,command])=>`C:${id}:${command.text}\n`).join('');},
   acknowledge(id,code,command){const item=commands.get(id);if(!item||!item.sent||item.code!==null||!['DATA',item.text.split(' ').slice(0,2).join(' ')].includes(command))return false;item.code=code;if(code!==0)finish(Error('ADMS_COMMAND_REJECTED'));else settled();return true;},
-  observing(){return !!operation;},
-  observe(line,table){if(!operation||line.length>70000)return;if(!/^(USER|USERINFO|FP|FINGERTMP)\s/.test(line)&&['USERINFO','USER','FINGERTMP','FP'].includes(table))line=table+' '+line;const match=/^(USER|USERINFO|FP|FINGERTMP)\s+(.*)$/.exec(line);if(!match)return;const row=fields(match[2]),rawPin=/\bPIN=([A-Za-z0-9_-]+)(?=\s|$)/i.exec(match[2])?.[1];if(rawPin===operation.pin&&row.pin!==operation.pin)return finish(Error('ADMS_QUERY_UNSUPPORTED'));if(row.pin!==operation.pin)return;const type=/^(USER|USERINFO)$/.test(match[1])?'user':'finger';if(operation.records.length>=11)return finish(Error('ADMS_QUERY_TOO_LARGE'));operation.records.push({type,fields:row});settled();},
-  stop(){closed=true;finish(Error('ADMS_TRANSPORT_STOPPED'));},
-  cancel(){finish(Error('ADMS_OPERATION_CANCELLED'));},
+  observing(){return !!operation||!!preparedRemoval&&now()<preparedRemoval.expires;},
+  observe(line,table){if(!operation){preparedRemoval=null;return;}if(line.length>70000)return;if(!/^(USER|USERINFO|FP|FINGERTMP)\s/.test(line)&&['USERINFO','USER','FINGERTMP','FP'].includes(table))line=table+' '+line;const match=/^(USER|USERINFO|FP|FINGERTMP)\s+(.*)$/.exec(line);if(!match)return;const row=fields(match[2]),rawPin=/\bPIN=([A-Za-z0-9_-]+)(?=\s|$)/i.exec(match[2])?.[1];if(rawPin===operation.pin&&row.pin!==operation.pin)return finish(Error('ADMS_QUERY_UNSUPPORTED'));if(row.pin!==operation.pin)return;const type=/^(USER|USERINFO)$/.test(match[1])?'user':'finger';if(operation.records.length>=11)return finish(Error('ADMS_QUERY_TOO_LARGE'));operation.records.push({type,fields:row});settled();},
+  stop(){preparedRemoval=null;closed=true;finish(Error('ADMS_TRANSPORT_STOPPED'));},
+  cancel(){preparedRemoval=null;finish(Error('ADMS_OPERATION_CANCELLED'));},
   async invoke(input){
    if(input.serial!==serial||!/^[A-Za-z0-9_-]{1,64}$/.test(input.pin||''))throw Error('INVALID_ADMS_TARGET');
    const {pin}=input;
-   if(input.action==='export')return exported(pin);
+   const prepared=preparedRemoval;preparedRemoval=null;
+   if(input.action==='export'){
+    const result=await exported(pin);
+    if(result.exists){const receipt=randomBytes(32).toString('hex');preparedRemoval={pin,digest:snapshotDigest(result.snapshot),receipt,expires:now()+5000};return {...result,removalReceipt:receipt};}
+    return result;
+   }
    const saved=templateSnapshot(input.snapshot,{serial,pin});
    if(!saved.profile.enabled)throw Error('DISABLED_DEVICE_USER');
-   const current=await exported(pin);
+   // Reuse only this transport's immediately preceding, confirmed export. A slow
+   // backup, another operation, cancellation or unsolicited update forces a query.
+   const current=input.action==='remove'&&prepared?.pin===pin&&prepared.receipt===input.removalReceipt&&now()<prepared.expires&&prepared.digest===snapshotDigest(saved)
+    ?{exists:true,snapshot:saved}:await exported(pin);
    if(input.action==='restore'){
     if(current.exists&&snapshotDigest(current.snapshot)===snapshotDigest(saved)){status('restoration-confirmed');return {ok:true,restored:true};}
     if(current.exists){

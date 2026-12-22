@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {createAdmsTransport} from '../scripts/biometric-adms-transport.mjs';
 const snapshot={format:'zk-finger-vx10',serial:'TEST',pin:'ME-TEST-01',profile:{name:'Test Person',password:'',card:'0',privilege:0,enabled:true},fingers:[{index:1,flag:1,length:4,template:'dGVz'}]};
 function device(transport,{present=false,reject=false,alterReadback=false,ignoreDelete=false}={}){
- let user=present,fp=present;const writes=[];
+ let user=present,fp=present;const writes=[],queries=[];
  const timer=setInterval(()=>{const batch=transport.next();if(!batch)return;for(const line of batch.trimEnd().split('\n')){
   const [,id,text]=/^C:(\d+):(.*)$/.exec(line);
+  if(text.startsWith('DATA QUERY '))queries.push(text);
   if(text.startsWith('DATA QUERY USERINFO')&&user)transport.observe('USER PIN=ME-TEST-01\tName=Test Person\tPri=0\tPasswd=\tCard=0000','OPERLOG');
   if(text.startsWith('DATA QUERY FINGERTMP')&&fp)transport.observe('FP PIN=ME-TEST-01\tFID=1\tValid=1\tSize=4\tTMP='+(alterReadback?'YmFk':'dGVz'),'OPERLOG');
   if(text.startsWith('DATA UPDATE USERINFO')){user=true;writes.push('user');}
@@ -13,7 +14,7 @@ function device(transport,{present=false,reject=false,alterReadback=false,ignore
   if(text.startsWith('DATA DELETE USERINFO')){if(!ignoreDelete){user=false;fp=false;}writes.push('delete');}
   transport.acknowledge(Number(id),reject?-1002:0,text.split(' ').slice(0,2).join(' '));
  }},2);
- return {writes,stop(){clearInterval(timer);transport.stop();}};
+ return {writes,queries,stop(){clearInterval(timer);transport.stop();}};
 }
 test('cloud restoration writes the same User ID and verifies the exact fingerprint read-back',async()=>{
  const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500}),emulator=device(transport);
@@ -46,4 +47,21 @@ test('a successful delete acknowledgement cannot hide a user still present on th
 test('changed fingerprints are never deleted using a different saved snapshot',async()=>{
  const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500}),emulator=device(transport,{present:true,alterReadback:true});
  try{await assert.rejects(transport.invoke({action:'remove',serial:'TEST',pin:snapshot.pin,snapshot}),/DEVICE_USER_CHANGED/);assert.deepEqual(emulator.writes,[]);}finally{emulator.stop();}
+});
+
+test('a fresh same-transport export avoids duplicate reads but still verifies deletion',async()=>{
+ const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500}),emulator=device(transport,{present:true});
+ try{const result=await transport.invoke({action:'export',serial:'TEST',pin:snapshot.pin});assert.match(result.removalReceipt,/^[a-f0-9]{64}$/);await transport.invoke({action:'remove',serial:'TEST',pin:snapshot.pin,snapshot,removalReceipt:result.removalReceipt});assert.equal(emulator.queries.length,3);assert.deepEqual(emulator.writes,['delete']);}finally{emulator.stop();}
+});
+
+test('expired, foreign and invalidated export receipts force fresh reads before deletion',async()=>{
+ for(const mode of ['expired','foreign','notification','cancelled']){
+  let time=1000;const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500,now:()=>time}),emulator=device(transport,{present:true});
+  try{const result=await transport.invoke({action:'export',serial:'TEST',pin:snapshot.pin});if(mode==='expired')time+=5001;if(mode==='notification')transport.observe('USER PIN=ME-TEST-01','OPERLOG');if(mode==='cancelled')transport.cancel();await transport.invoke({action:'remove',serial:'TEST',pin:snapshot.pin,snapshot,removalReceipt:mode==='foreign'?'0'.repeat(64):result.removalReceipt});assert.equal(emulator.queries.length,5,mode);}finally{emulator.stop();}
+ }
+});
+
+test('the fast deletion path still rejects a successful acknowledgement when the user remains',async()=>{
+ const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500}),emulator=device(transport,{present:true,ignoreDelete:true});
+ try{const result=await transport.invoke({action:'export',serial:'TEST',pin:snapshot.pin});await assert.rejects(transport.invoke({action:'remove',serial:'TEST',pin:snapshot.pin,snapshot,removalReceipt:result.removalReceipt}),/DEVICE_DELETE_NOT_CONFIRMED/);}finally{emulator.stop();}
 });

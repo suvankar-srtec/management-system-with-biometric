@@ -52,7 +52,7 @@ export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fe
     }
     if(leaseLost||stopped)throw Error('LIFECYCLE_LEASE_LOST');
     if(adms&&(await send({...base,action:'renew'})).renewed!==true)throw Error('LIFECYCLE_LEASE_LOST');
-    if(job.operation==='remove'){const removed=await sdk({...native,action:'remove',snapshot});if(removed.removed!==true)throw Error('DEVICE_DELETE_NOT_CONFIRMED');}
+    if(job.operation==='remove'){const removed=await sdk({...native,action:'remove',snapshot,...(adms&&exported.removalReceipt?{removalReceipt:exported.removalReceipt}:{})});if(removed.removed!==true)throw Error('DEVICE_DELETE_NOT_CONFIRMED');}
     if(leaseLost||stopped)throw Error('LIFECYCLE_LEASE_LOST');
     if((await send({...base,action:'complete',verified:true})).completed!==true)throw Error('DEVICE_RESULT_NOT_CONFIRMED');
     if(adms)console.info('Cloud fingerprint deletion complete',{id:job.id,pin:job.pin});

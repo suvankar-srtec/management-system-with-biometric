@@ -41,6 +41,13 @@ unclaimed backup jobs do not block removal; deletion captures a fresh backup.
 It does not enable expiry-based gate blocking, new fingerprint enrollment, or
 standalone backup collection. A user without a saved fingerprint needs enrollment.
 
+For deletion, the transport issues a single-use receipt for its freshly queried
+snapshot. The worker can reuse that read for at most five seconds while saving
+the backup and renewing its lease. An expired receipt, cancellation, another
+operation, mismatched digest or unsolicited device update forces a fresh read.
+Deletion acknowledgements need no query-settling delay; the subsequent absence
+query still waits for responses and must succeed before completion.
+
 ### Immediate queue notification
 
 Set the same dedicated `BIOMETRIC_WAKE_TOKEN` in Vercel and Railway, and set the
