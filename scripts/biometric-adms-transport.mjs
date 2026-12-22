@@ -1,0 +1,67 @@
+import {randomInt} from 'node:crypto';
+import {templateSnapshot,snapshotDigest} from '../lib/biometric-template-vault.mjs';
+
+export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()=>{}}){
+ let operation=null,closed=false;
+ const commands=new Map();
+ const status=phase=>onStatus({phase,pin:operation?.pin});
+ function finish(error){if(!operation)return;const current=operation;operation=null;clearTimeout(current.timer);clearTimeout(current.quietTimer);commands.clear();if(error)current.reject(error);else current.resolve(current.records);}
+ function settled(){if(!operation||[...commands.values()].some(command=>command.code===null))return;clearTimeout(operation.quietTimer);operation.quietTimer=setTimeout(()=>finish(),quiet);}
+ function run(pin,texts){
+  if(closed||operation)return Promise.reject(Error('ADMS_TRANSPORT_BUSY'));
+  return new Promise((resolve,reject)=>{
+   operation={pin,records:[],resolve,reject,timer:setTimeout(()=>finish(Error('ADMS_DEVICE_TIMEOUT')),timeout)};
+   for(const text of texts){let id;do{id=randomInt(2000000000,2100000000);}while(commands.has(id));commands.set(id,{text,sent:false,code:null});}
+  });
+ }
+ const safe=value=>{if(typeof value!=='string'||/[\x00-\x1f\x7f]/.test(value))throw Error('INVALID_ADMS_FIELD');return value;};
+ const fields=line=>Object.fromEntries([...line.matchAll(/(?:^|\s)([A-Za-z][A-Za-z0-9]*)=([^\t\r\n]*)/g)].map(match=>[match[1].toLowerCase(),match[2]]));
+ async function exported(pin){
+  status('querying-device');
+  const records=await run(pin,[`DATA QUERY USERINFO PIN=${pin}`]);
+  const users=records.filter(row=>row.type==='user');
+  if(users.length===0)return {ok:true,exists:false,snapshot:null};
+  if(users.length!==1)throw Error('ADMS_USER_QUERY_INCONSISTENT');
+  const fingers=(await run(pin,[`DATA QUERY FINGERTMP PIN=${pin}`])).filter(row=>row.type==='finger');
+  const u=users[0].fields,privilege=Number(u.pri??u.privilege);
+  if(privilege!==0)throw Error('PRIVILEGED_DEVICE_USER');
+  const card=u.card||'0';if(!/^\d{1,32}$/.test(card))throw Error('UNSUPPORTED_DEVICE_CARD');
+  const snapshot=templateSnapshot({format:'zk-finger-vx10',serial,pin,profile:{name:u.name||'',password:u.passwd||u.password||'',card:BigInt(card).toString(),privilege,enabled:true},fingers:fingers.map(({fields:f})=>({index:Number(f.fid??f.fingerid),flag:Number(f.valid??1),length:(f.tmp||'').length,template:f.tmp||''}))},{serial,pin});
+  return {ok:true,exists:true,snapshot};
+ }
+ return {
+  next(){const pending=[...commands].filter(([,command])=>!command.sent);if(!pending.length)return null;for(const [,command]of pending)command.sent=true;return pending.map(([id,command])=>`C:${id}:${command.text}\n`).join('');},
+  acknowledge(id,code,command){const item=commands.get(id);if(!item||!item.sent||item.code!==null||!['DATA',item.text.split(' ').slice(0,2).join(' ')].includes(command))return false;item.code=code;if(code!==0)finish(Error('ADMS_COMMAND_REJECTED'));else settled();return true;},
+  observing(){return !!operation;},
+  observe(line,table){if(!operation||line.length>70000)return;if(!/^(USER|USERINFO|FP|FINGERTMP)\s/.test(line)&&['USERINFO','USER','FINGERTMP','FP'].includes(table))line=table+' '+line;const match=/^(USER|USERINFO|FP|FINGERTMP)\s+(.*)$/.exec(line);if(!match)return;const row=fields(match[2]),rawPin=/\bPIN=([A-Za-z0-9_-]+)(?=\s|$)/i.exec(match[2])?.[1];if(rawPin===operation.pin&&row.pin!==operation.pin)return finish(Error('ADMS_QUERY_UNSUPPORTED'));if(row.pin!==operation.pin)return;const type=/^(USER|USERINFO)$/.test(match[1])?'user':'finger';if(operation.records.length>=11)return finish(Error('ADMS_QUERY_TOO_LARGE'));operation.records.push({type,fields:row});settled();},
+  stop(){closed=true;finish(Error('ADMS_TRANSPORT_STOPPED'));},
+  async invoke(input){
+   if(input.serial!==serial||!/^[A-Za-z0-9_-]{1,64}$/.test(input.pin||''))throw Error('INVALID_ADMS_TARGET');
+   const {pin}=input;
+   if(input.action==='export')return exported(pin);
+   const saved=templateSnapshot(input.snapshot,{serial,pin});
+   if(!saved.profile.enabled)throw Error('DISABLED_DEVICE_USER');
+   const current=await exported(pin);
+   if(input.action==='restore'){
+    if(current.exists){
+     const existing=current.snapshot;
+     if(existing.profile.privilege!==0||existing.fingers.some(finger=>!saved.fingers.some(old=>old.index===finger.index&&old.flag===finger.flag&&old.template===finger.template)))throw Error('DEVICE_USER_CONFLICT');
+    }
+    status('restoring-user');
+    await run(pin,[`DATA UPDATE USERINFO PIN=${pin}\tName=${safe(saved.profile.name)}\tPri=0\tPasswd=${safe(saved.profile.password)}\tCard=${safe(saved.profile.card)}`]);
+    status('restoring-fingerprint');
+    if(saved.fingers.length)await run(pin,saved.fingers.map(f=>`DATA UPDATE FINGERTMP PIN=${pin}\tFID=${f.index}\tSize=${f.template.length}\tValid=${f.flag}\tTMP=${f.template}`));
+    status('verifying-restoration');
+    const verified=await exported(pin);
+    if(!verified.exists||snapshotDigest(verified.snapshot)!==snapshotDigest(saved))throw Error('DEVICE_RESTORE_NOT_CONFIRMED');
+    status('restoration-confirmed');return {ok:true,restored:true};
+   }
+   if(input.action==='remove'){
+    if(current.exists){if(snapshotDigest(current.snapshot)!==snapshotDigest(saved))throw Error('DEVICE_USER_CHANGED');await run(pin,[`DATA DELETE USERINFO PIN=${pin}`]);}
+    if((await exported(pin)).exists)throw Error('DEVICE_DELETE_NOT_CONFIRMED');
+    return {ok:true,removed:true};
+   }
+   throw Error('INVALID_ADMS_OPERATION');
+  }
+ };
+}

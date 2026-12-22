@@ -5,10 +5,19 @@ is not part of the data path. It reuses the existing serial-specific receiver,
 SQLite retry store, private HTTPS cloud sync and server-side attendance mapping.
 It does not require the Next.js website to move away from Vercel.
 
-The test accepts attendance and device polling only. It sends no enrollment,
+By default the test accepts attendance and device polling only. It sends no enrollment,
 name-change, unlock, fingerprint-deletion or restoration commands. The Windows
 SDK cannot run in this Linux container and cannot reach a terminal's LAN address.
 Do not describe this test as a completed migration of those features.
+
+An explicitly authorized, short-lived `ADMS_RESTORE_TEST` secret can enable one
+controlled `query` or `restore` operation for a selected serial and User ID. The
+test requires an expiry within 15 minutes. Restoration validates the saved
+template, refuses conflicting fingerprints or privileged device users, waits for
+device acknowledgements, and queries the template back for an exact comparison.
+Only phase/result metadata is logged; templates stay in memory. Remove this
+secret after testing. This opt-in test does not process the production lifecycle
+queue and does not itself mark the website's queued jobs complete.
 
 ## Railway deployment
 

@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {startCloudSync} from './biometric-cloud-sync.mjs';
 import {enrollmentProbe} from './biometric-enrollment-probe.mjs';
 
-export function createReceiver({serial, databasePath,configPath=resolve('data/biometric/cloud-config.json'),cloudFetcher=fetch,cloudInterval=15000,probePath,allowDeviceCommands=true}) {
+export function createReceiver({serial, databasePath,configPath=resolve('data/biometric/cloud-config.json'),cloudFetcher=fetch,cloudInterval=15000,probePath,allowDeviceCommands=true,admsTransport}) {
  if(!/^[A-Za-z0-9_-]{1,64}$/.test(serial||''))throw new Error('Set ADMS_DEVICE_SERIAL to the device serial number');
  mkdirSync(dirname(databasePath),{recursive:true});
  const db=new DatabaseSync(databasePath);
@@ -55,35 +55,40 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     // No deletion commands or template requests. Never advance device stamps.
     return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=30\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nRealtime=1\nEncrypt=0\n`);
    }
-   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,allowDeviceCommands?((await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next()||'OK'):'OK');
+   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,admsTransport?.next()||(allowDeviceCommands?((await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next()||'OK'):'OK'));
    if(endpoint==='/iclock/devicecmd'&&['GET','POST'].includes(req.method)){
-    let result=url.searchParams;
+    let results=[url.searchParams];
     if(req.method==='POST'){
      let size=0;const chunks=[];
      for await(const chunk of req){size+=chunk.length;if(size>8192)return send(413,'Result too large');chunks.push(chunk);}
-     result=new URLSearchParams(Buffer.concat(chunks).toString('utf8').trim());
+     results=Buffer.concat(chunks).toString('utf8').trim().split(/\r?\n/).filter(Boolean).map(line=>new URLSearchParams(line));
     }
-    if(!/^\d{1,10}$/.test(result.get('ID')||'')||! /^-?\d{1,10}$/.test(result.get('Return')||''))return send(400,'Invalid command result');
+    if(!results.length||results.length>20||results.some(result=>!/^\d{1,10}$/.test(result.get('ID')||'')||! /^-?\d{1,10}$/.test(result.get('Return')||'')))return send(400,'Invalid command result');
+    for(const result of results){
     const id=Number(result.get('ID')),code=Number(result.get('Return'));
     if(!Number.isInteger(id)||id<1||id>2147483647||Math.abs(code)>1000000000)return send(400,'Invalid command result');
-    if(probe?.acknowledge(id,code,result.get('CMD')))console.info('ADMS enrollment probe result',{id,code});
+    if(admsTransport?.acknowledge(id,code,result.get('CMD')))console.info('ADMS cloud command result',{id,code});
+    else if(probe?.acknowledge(id,code,result.get('CMD')))console.info('ADMS enrollment probe result',{id,code});
     else if(result.get('CMD')==='ENROLL_FP'&&id>=1000000000&&id<1900000000&&cloud.acknowledgeEnrollmentCommand(id,code)){console.info('ADMS remote enrollment result',{id,code});void cloud.sync();}
     else if(cloud.acknowledgeNameCommand(id,code)){console.info('ADMS name update acknowledged',{id,code});void cloud.sync();}
+    else if(admsTransport)console.info('ADMS unrecognized command result',{id,code,command:/^[A-Z_ ]{1,32}$/.test(result.get('CMD')||'')?result.get('CMD'):'UNKNOWN'});
+    }
     return send(200,'OK');
    }
    if(req.method!=='POST'||endpoint!=='/iclock/cdata')return send(405,'Unsupported request');
-   if(table==='OPERLOG'||probe?.expectsUserInfo()&&['USERINFO','USER'].includes(table)){
+   if(table==='OPERLOG'||(probe?.expectsUserInfo()||admsTransport?.observing())&&['USERINFO','USER','FINGERTMP','FP'].includes(table)){
     // Firmware queues user/enrollment operations ahead of attendance. Drain and
     // acknowledge these notifications without retaining names or templates.
-    const observeUserInfo=probe?.expectsUserInfo();
+    const observeUserInfo=probe?.expectsUserInfo()||admsTransport?.observing();
+    const observe=line=>{const decoded=Buffer.from(line,'latin1').toString('utf8');probe?.observe(decoded);admsTransport?.observe(decoded,table);};
     let size=0,records=0,hasData=false,line='',overflow=false;
     for await(const chunk of req){
      size+=chunk.length;if(size>1024*1024)return send(413,'Upload too large');
-     for(const byte of chunk){if(byte===10){if(hasData)records++;hasData=false;if(line&&!overflow)probe?.observe(line);line='';overflow=false;}else if(byte!==13){hasData=true;if(observeUserInfo&&!overflow){if(line.length<4096)line+=String.fromCharCode(byte);else{line='';overflow=true;}}}}
+     for(const byte of chunk){if(byte===10){if(hasData)records++;hasData=false;if(line&&!overflow)observe(line);line='';overflow=false;}else if(byte!==13){hasData=true;if(observeUserInfo&&!overflow){if(line.length<70000)line+=String.fromCharCode(byte);else{line='';overflow=true;}}}}
      if(records>10000)return send(413,'Too many records');
     }
     if(hasData)records++;
-    if(line&&!overflow)probe?.observe(line);
+    if(line&&!overflow)observe(line);
     if(records>10000)return send(413,'Too many records');
     console.info('ADMS operation notifications acknowledged',{records});
     return send(200,`OK: ${records}`);
@@ -108,7 +113,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
   } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
  });
  server.receiverStatus=()=>({cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),lastContact,punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count});
- server.on('close',()=>{cloud.stop();lifecycle.stop();db.close();});
+ server.on('close',()=>{admsTransport?.stop();cloud.stop();lifecycle.stop();db.close();});
  return server;
 }
 
