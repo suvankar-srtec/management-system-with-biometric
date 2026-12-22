@@ -44,6 +44,7 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
    if(!saved.profile.enabled)throw Error('DISABLED_DEVICE_USER');
    const current=await exported(pin);
    if(input.action==='restore'){
+    if(current.exists&&snapshotDigest(current.snapshot)===snapshotDigest(saved)){status('restoration-confirmed');return {ok:true,restored:true};}
     if(current.exists){
      const existing=current.snapshot;
      if(existing.profile.privilege!==0||existing.fingers.some(finger=>!saved.fingers.some(old=>old.index===finger.index&&old.flag===finger.flag&&old.template===finger.template)))throw Error('DEVICE_USER_CONFLICT');

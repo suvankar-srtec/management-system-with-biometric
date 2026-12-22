@@ -26,3 +26,8 @@ test('unsupported device queries fail before any fingerprint update',async()=>{
  const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500}),emulator=device(transport,{reject:true});
  try{await assert.rejects(transport.invoke({action:'restore',serial:'TEST',pin:snapshot.pin,snapshot}),/ADMS_COMMAND_REJECTED/);assert.deepEqual(emulator.writes,[]);}finally{emulator.stop();}
 });
+
+test('an exact existing fingerprint is verified without unnecessary device rewrites',async()=>{
+ const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500}),emulator=device(transport,{present:true});
+ try{assert.equal((await transport.invoke({action:'restore',serial:'TEST',pin:snapshot.pin,snapshot})).restored,true);assert.deepEqual(emulator.writes,[]);}finally{emulator.stop();}
+});

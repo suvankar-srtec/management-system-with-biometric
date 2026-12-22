@@ -50,7 +50,7 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
    catch(error){console.error('ADMS controlled test failed',{code:/^[A-Z_]{1,50}$/.test(error.message)?error.message:'ADMS_TEST_FAILED'});}
   },1000);}
   if(managed.has(options.serial))transport=createAdmsTransport({serial:options.serial});
-  return createReceiver({...options,allowDeviceCommands:false,...(restoreTest?.serial===options.serial||managed.has(options.serial)?{admsTransport:transport}:{})});
+  return createReceiver({...options,allowDeviceCommands:false,...(restoreTest?.serial===options.serial||managed.has(options.serial)?{admsTransport:transport,devicePollDelay:3}:{})});
  }});
  const server=http.createServer((request,response)=>{
   if(request.url==='/readyz'&&request.method==='GET'){response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return response.end(JSON.stringify({ok:true,mode:managed.size?'cloud-restoration':'cloud-attendance-test'}));}
