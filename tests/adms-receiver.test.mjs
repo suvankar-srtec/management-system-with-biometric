@@ -6,6 +6,17 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {createReceiver} from '../scripts/adms-receiver.mjs';
 
+test('cloud transport receives every result in a batched firmware acknowledgement',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-acks-')),seen=[];
+ const transport={next:()=>null,observing:()=>false,stop(){},acknowledge(id,code,command){seen.push({id,code,command});return true;}};
+ const server=createReceiver({serial:'ACKTEST',databasePath:join(directory,'attendance.sqlite'),admsTransport:transport,allowDeviceCommands:false});
+ try{
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  const response=await fetch('http://127.0.0.1:'+server.address().port+'/iclock/devicecmd?SN=ACKTEST',{method:'POST',body:'ID=2000000001&Return=0&CMD=DATA+QUERY\nID=2000000002&Return=0&CMD=DATA\n'});
+  assert.equal(response.status,200);assert.deepEqual(seen,[{id:2000000001,code:0,command:'DATA QUERY'},{id:2000000002,code:0,command:'DATA'}]);
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});
+
 test('receiver stores attendance durably, deduplicates retries and rejects unsupported uploads',async()=>{
  const directory=mkdtempSync(join(tmpdir(),'adms-test-'));
  const databasePath=join(directory,'attendance.sqlite');
