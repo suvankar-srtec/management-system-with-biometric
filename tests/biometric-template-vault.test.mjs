@@ -16,15 +16,16 @@ test('template backup is authenticated encrypted hexadecimal text and round-trip
 test('snapshot validation rejects privileged users, duplicate fingers, wrong device and oversized templates',()=>{
  for(const bad of [{...snapshot,serial:'FOREIGN'},{...snapshot,profile:{...snapshot.profile,privilege:3}},{...snapshot,fingers:[...snapshot.fingers,...snapshot.fingers]},{...snapshot,fingers:[{...snapshot.fingers[0],template:'a'.repeat(65537)}]}])assert.throws(()=>templateSnapshot(bad,snapshot));
 });
-function fixture({ack=true,op='remove',sdkFailure=null,adms=false}={}){
+function fixture({ack=true,op='remove',sdkFailure=null,adms=false,absent=false,renewed=true,removeConfirmed=true}={}){
  const folder=mkdtempSync(join(tmpdir(),'template-worker-')),configPath=join(folder,'config.json');
  writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'TEST',token:'a'.repeat(64),deviceSdk:{enabled:!adms,host:'192.168.0.190',port:4370},...(adms?{deviceAdms:{enabled:true}}:{})}));
  const steps=[];let complete=false;
- const worker=startTemplateWorker({serial:'TEST',configPath,interval:999999,sdk:async input=>{steps.push('sdk:'+input.action);if(sdkFailure)throw Error(sdkFailure);return input.action==='export'?{ok:true,exists:true,snapshot}:input.action==='remove'?{ok:true,removed:true}:{ok:true,restored:true};},fetcher:async(url,options)=>{
+ const worker=startTemplateWorker({serial:'TEST',configPath,interval:999999,sdk:async input=>{steps.push('sdk:'+input.action);if(sdkFailure)throw Error(sdkFailure);return input.action==='export'?{ok:true,exists:!absent,snapshot}:input.action==='remove'?{ok:true,removed:removeConfirmed}:{ok:true,restored:true};},fetcher:async(url,options)=>{
   assert.equal(url.pathname,'/api/biometric-vault');const body=JSON.parse(options.body);steps.push('cloud:'+body.action);
-  if(body.action==='claim'){if(adms)assert.equal(body.restoreOnly,true);return Response.json({job:{...job,operation:op,...(op==='restore'?{snapshot}: {})}});}
+  if(body.action==='claim'){if(adms){assert.equal(body.restoreOnly,true);assert.equal(body.archivedRemoval,true);}return Response.json({job:{...job,operation:op,...(op==='restore'?{snapshot}: {})}});}
+  if(body.action==='renew')return Response.json({renewed});
   if(body.action==='backup')return Response.json({backupVerified:ack,digest:ack?snapshotDigest(snapshot):'wrong'});
-  if(body.action==='complete'){complete=true;return Response.json({completed:true});}
+  if(body.action==='complete'){if(absent)assert.equal(body.absent,true);complete=true;return Response.json({completed:true});}
   return Response.json({retryQueued:true});
  }});
  return {worker,steps,complete:()=>complete,close(){worker.stop();rmSync(folder,{recursive:true,force:true});}};
@@ -35,6 +36,22 @@ test('automatic ADMS restoration uses the normal job queue with the Windows SDK 
 });
 test('device deletion happens only after cloud backup confirmation and ends with device confirmation',async()=>{
  const f=fixture();try{await f.worker.sync();assert.deepEqual(f.steps,['cloud:claim','sdk:export','cloud:backup','sdk:remove','cloud:complete']);assert.equal(f.complete(),true);}finally{f.close();}
+});
+
+test('cloud deletion confirms backup and renews its lease before removing the terminal user',async()=>{
+ const f=fixture({adms:true});try{await f.worker.sync();assert.deepEqual(f.steps,['cloud:claim','sdk:export','cloud:backup','cloud:renew','sdk:remove','cloud:complete']);assert.equal(f.complete(),true);}finally{f.close();}
+});
+
+test('cloud deletion never removes a fingerprint when backup confirmation fails',async()=>{
+ const f=fixture({adms:true,ack:false});try{await f.worker.sync();assert.equal(f.steps.includes('sdk:remove'),false);assert.equal(f.complete(),false);}finally{f.close();}
+});
+
+test('an already absent device user completes removal without inventing a fingerprint backup',async()=>{
+ const f=fixture({adms:true,absent:true});try{await f.worker.sync();assert.deepEqual(f.steps,['cloud:claim','sdk:export','cloud:complete']);assert.equal(f.complete(),true);}finally{f.close();}
+});
+
+test('lost leases and unconfirmed device deletions never report successful completion',async()=>{
+ for(const options of [{renewed:false},{removeConfirmed:false}]){const f=fixture({adms:true,...options});try{await f.worker.sync();assert.equal(f.complete(),false);if(options.renewed===false)assert.equal(f.steps.includes('sdk:remove'),false);}finally{f.close();}}
 });
 test('unconfirmed backup never calls native deletion',async()=>{
  const f=fixture({ack:false});try{await f.worker.sync();assert.equal(f.steps.includes('sdk:remove'),false);assert.equal(f.complete(),false);assert.equal(f.worker.status().lastError,'BACKUP_NOT_CONFIRMED');}finally{f.close();}

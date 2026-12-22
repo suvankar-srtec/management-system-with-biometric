@@ -28,15 +28,20 @@ export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fe
    if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/api/biometric-sync'||url.search||url.hash||config.serial!==serial||!/^[a-f0-9]{64}$/.test(config.token||'')||!/^[A-Za-z0-9.-]{1,253}$/.test(target.host||'')||!Number.isInteger(target.port)||target.port<1||target.port>65535)throw Error('INVALID_SDK_CONFIGURATION');
    url.pathname='/api/biometric-vault';configured=true;
    send=async body=>{const response=await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+config.token,'X-Device-Serial':serial},body:JSON.stringify(body)});if(!response.ok)throw Error('VAULT_SERVICE_UNAVAILABLE');return response.json();};
-   ({job}=await send({action:'claim',...(adms?{restoreOnly:true}:{})}));if(!job){lastRun=new Date().toISOString();lastError=null;return;}
+   ({job}=await send({action:'claim',...(adms?{restoreOnly:true,archivedRemoval:true}:{})}));if(!job){lastRun=new Date().toISOString();lastError=null;return;}
    if(!Number.isSafeInteger(job.id)||job.id<1||job.serial!==serial||!/^[A-Za-z0-9_-]{1,64}$/.test(job.pin||'')||!['remove','restore','backup'].includes(job.operation)||!/^[a-f0-9]{64}$/.test(job.leaseToken||''))throw Error('INVALID_LIFECYCLE_JOB');
    const base={id:job.id,leaseToken:job.leaseToken},native={serial,pin:job.pin,deviceHost:target.host,port:target.port};
    if(adms){
-    if(job.operation!=='restore')throw Error('INVALID_CLOUD_RESTORE_JOB');
+    if(!['restore','remove'].includes(job.operation))throw Error('INVALID_CLOUD_LIFECYCLE_JOB');
     heartbeat=setInterval(async()=>{if(renewing||leaseLost)return;renewing=true;try{if((await send({...base,action:'renew'})).renewed!==true)throw Error('LEASE_LOST');}catch{leaseLost=true;cancelSdk();}finally{renewing=false;}},20000);heartbeat.unref();
    }
    if(['remove','backup'].includes(job.operation)){
     const exported=await sdk({...native,action:'export'});let snapshot;
+    if(job.operation==='remove'&&!exported.exists){
+     if(leaseLost||stopped)throw Error('LIFECYCLE_LEASE_LOST');
+     if((await send({...base,action:'complete',verified:true,absent:true})).completed!==true)throw Error('DEVICE_RESULT_NOT_CONFIRMED');
+     lastRun=new Date().toISOString();lastError=null;return;
+    }
     if(exported.exists){
      snapshot=templateSnapshot(exported.snapshot,native);
      const ack=await send({...base,action:'backup',snapshot});
@@ -45,9 +50,12 @@ export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fe
      if(!job.backupSaved||!job.snapshot)throw Error('NO_RECOVERABLE_DEVICE_BACKUP');
      snapshot=templateSnapshot(job.snapshot,native);
     }
-    if(stopped)return;
+    if(leaseLost||stopped)throw Error('LIFECYCLE_LEASE_LOST');
+    if(adms&&(await send({...base,action:'renew'})).renewed!==true)throw Error('LIFECYCLE_LEASE_LOST');
     if(job.operation==='remove'){const removed=await sdk({...native,action:'remove',snapshot});if(removed.removed!==true)throw Error('DEVICE_DELETE_NOT_CONFIRMED');}
+    if(leaseLost||stopped)throw Error('LIFECYCLE_LEASE_LOST');
     if((await send({...base,action:'complete',verified:true})).completed!==true)throw Error('DEVICE_RESULT_NOT_CONFIRMED');
+    if(adms)console.info('Cloud fingerprint deletion complete',{id:job.id,pin:job.pin});
    }else{
     const snapshot=templateSnapshot(job.snapshot,native);
     const restored=await sdk({...native,action:'restore',snapshot});

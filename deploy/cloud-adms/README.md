@@ -33,15 +33,19 @@ not used. Only current eligible accounts can be restored; expired members must
 complete renewal payment first. Older queued state changes are superseded only
 when a newer valid restoration is the latest requested state for that same user.
 
-This mode processes restoration only. It does not enable untested automatic
-cloud deletion, expiry-based gate blocking, new fingerprint enrollment, or backup
-collection. A user without a saved compatible fingerprint still needs enrollment.
+This mode also processes deletion jobs for archived members and staff. The worker
+exports the terminal user, confirms an encrypted database backup, renews its lease,
+deletes the terminal user, and queries the device to confirm absence before marking
+the job complete. Failed or offline operations remain queued for retry. Earlier
+unclaimed backup jobs do not block removal; deletion captures a fresh backup.
+It does not enable expiry-based gate blocking, new fingerprint enrollment, or
+standalone backup collection. A user without a saved fingerprint needs enrollment.
 
 ### Immediate queue notification
 
 Set the same dedicated `BIOMETRIC_WAKE_TOKEN` in Vercel and Railway, and set the
 server-only Vercel `BIOMETRIC_WAKE_URL` to the receiver's TLS WebSocket URL ending
-in `/restoration-wake`. Successful returning-member selection and renewal notify
+in `/restoration-wake`. Successful member deletion, returning-member selection and renewal notify
 the receiver after the database transaction has committed. Messages contain only
 `{"type":"wake"}`; no identity, attendance, fingerprint or database credentials
 are sent through this channel. The key authorizes only a queue check. Normal

@@ -17,9 +17,19 @@ test('cloud restore claims retire stale state changes and enforce current member
 test('restoration leases can be renewed only by their credentialed live owner',async()=>{
  let count=0;const result=await biometricVaultApi(request({action:'renew',id:1,leaseToken:'b'.repeat(64)}),device,async(parts)=>{count++;if(count===1){assert.match(parts.join('?'),/biometric_restore_eligible/);return [{...job,operation:'restore'}];}assert.match(parts.join('?'),/lease_until=now\(\)\+interval '2 minutes'/);return [{id:1}];});assert.deepEqual(await result.json(),{renewed:true});
 });
+
+test('cloud removal claims require an archived account and retain company and branch scoping',async()=>{
+ let query,values;const result=await biometricVaultApi(request({action:'claim',restoreOnly:true,archivedRemoval:true}),{...device,enabled:false},async(parts,...args)=>{query=parts.join('?');values=args;return [];});
+ assert.equal(result.status,200);assert.match(query,/q.operation='remove'/);assert.match(query,/FROM members p.*p.archived_at IS NOT NULL/);assert.match(query,/FROM users p.*p.archived_at IS NOT NULL/);assert.ok(values.includes(device.id));assert.ok(values.includes(device.admin_id));assert.ok(values.includes(device.location_id));
+});
 test('device cannot acknowledge removal before a confirmed encrypted backup',async()=>{
  let calls=0;const result=await biometricVaultApi(request({action:'complete',id:1,leaseToken:'b'.repeat(64),verified:true}),device,async()=>{calls++;return [job];});
  assert.equal(result.status,409);assert.equal(calls,1);
+});
+
+test('confirmed absence can finish a removal without requiring a nonexistent template',async()=>{
+ let calls=0;const result=await biometricVaultApi(request({action:'complete',id:1,leaseToken:'b'.repeat(64),verified:true,absent:true}),device,async()=>++calls===1?[job]:[{id:1}]);
+ assert.equal(result.status,200);assert.deepEqual(await result.json(),{completed:true});assert.equal(calls,2);
 });
 test('expired or foreign lifecycle lease cannot upload or remove anything',async()=>{
  const result=await biometricVaultApi(request({action:'backup',id:1,leaseToken:'b'.repeat(64),snapshot}),device,async(parts,...values)=>{assert.ok(values.includes(device.id));assert.match(parts.join('?'),/lease_until>now\(\)/);return [];});assert.equal(result.status,409);
