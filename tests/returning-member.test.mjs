@@ -27,6 +27,12 @@ test('expired returning members require payment without restoring their account 
   assert.equal(response.status,200);assert.deepEqual(await response.json(),{...target,renewalRequired:true,restoreAfterPayment:archived});assert.equal(queries,1);
  }
 });
+
+test('selecting an active existing member queues restoration of a saved fingerprint without re-enrollment',async()=>{
+ const target={id:42,archived:false,requiresRenewal:false};let calls=0;
+ const result=await returningMemberApi(request('PATCH',{id:42,phone:'+919876543210'}),{role:'admin',id:7},async(parts,...values)=>{calls++;if(calls===1)return [target];assert.match(parts.join('?'),/INSERT INTO biometric_vault_jobs/);assert.match(parts.join('?'),/biometric_restore_eligible/);assert.match(parts.join('?'),/fingerprint_count>0/);assert.ok(values.includes(42));return [];});
+ assert.equal(result.status,200);assert.equal(calls,2);
+});
 test('restore does not create another member when the match changed or already restored',async()=>{
  assert.equal((await returningMemberApi(request('PATCH',{id:42,phone:'+919876543210'}),{role:'admin',id:7},async()=>[])).status,409);
 });

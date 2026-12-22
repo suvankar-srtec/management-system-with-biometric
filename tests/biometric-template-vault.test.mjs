@@ -16,19 +16,23 @@ test('template backup is authenticated encrypted hexadecimal text and round-trip
 test('snapshot validation rejects privileged users, duplicate fingers, wrong device and oversized templates',()=>{
  for(const bad of [{...snapshot,serial:'FOREIGN'},{...snapshot,profile:{...snapshot.profile,privilege:3}},{...snapshot,fingers:[...snapshot.fingers,...snapshot.fingers]},{...snapshot,fingers:[{...snapshot.fingers[0],template:'a'.repeat(65537)}]}])assert.throws(()=>templateSnapshot(bad,snapshot));
 });
-function fixture({ack=true,op='remove',sdkFailure=null}={}){
+function fixture({ack=true,op='remove',sdkFailure=null,adms=false}={}){
  const folder=mkdtempSync(join(tmpdir(),'template-worker-')),configPath=join(folder,'config.json');
- writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'TEST',token:'a'.repeat(64),deviceSdk:{enabled:true,host:'192.168.0.190',port:4370}}));
+ writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'TEST',token:'a'.repeat(64),deviceSdk:{enabled:!adms,host:'192.168.0.190',port:4370},...(adms?{deviceAdms:{enabled:true}}:{})}));
  const steps=[];let complete=false;
  const worker=startTemplateWorker({serial:'TEST',configPath,interval:999999,sdk:async input=>{steps.push('sdk:'+input.action);if(sdkFailure)throw Error(sdkFailure);return input.action==='export'?{ok:true,exists:true,snapshot}:input.action==='remove'?{ok:true,removed:true}:{ok:true,restored:true};},fetcher:async(url,options)=>{
   assert.equal(url.pathname,'/api/biometric-vault');const body=JSON.parse(options.body);steps.push('cloud:'+body.action);
-  if(body.action==='claim')return Response.json({job:{...job,operation:op,...(op==='restore'?{snapshot}: {})}});
+  if(body.action==='claim'){if(adms)assert.equal(body.restoreOnly,true);return Response.json({job:{...job,operation:op,...(op==='restore'?{snapshot}: {})}});}
   if(body.action==='backup')return Response.json({backupVerified:ack,digest:ack?snapshotDigest(snapshot):'wrong'});
   if(body.action==='complete'){complete=true;return Response.json({completed:true});}
   return Response.json({retryQueued:true});
  }});
  return {worker,steps,complete:()=>complete,close(){worker.stop();rmSync(folder,{recursive:true,force:true});}};
 }
+
+test('automatic ADMS restoration uses the normal job queue with the Windows SDK disabled',async()=>{
+ const f=fixture({op:'restore',adms:true});try{await f.worker.sync();assert.equal(f.complete(),true);assert.deepEqual(f.steps,['cloud:claim','sdk:restore','cloud:complete']);}finally{f.close();}
+});
 test('device deletion happens only after cloud backup confirmation and ends with device confirmation',async()=>{
  const f=fixture();try{await f.worker.sync();assert.deepEqual(f.steps,['cloud:claim','sdk:export','cloud:backup','sdk:remove','cloud:complete']);assert.equal(f.complete(),true);}finally{f.close();}
 });
