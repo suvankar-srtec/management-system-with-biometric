@@ -11,6 +11,7 @@ export async function ensureBiometricSchema(sql){
    location_id INTEGER NOT NULL REFERENCES gym_locations(id),
    token_hash TEXT NOT NULL,enabled BOOLEAN NOT NULL DEFAULT TRUE,
    last_seen_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  sql`ALTER TABLE biometric_devices ADD COLUMN IF NOT EXISTS ip_address INET`,
   sql`CREATE TABLE IF NOT EXISTS biometric_mappings(
    device_id INTEGER NOT NULL REFERENCES biometric_devices(id),pin TEXT NOT NULL,
    admin_id INTEGER NOT NULL REFERENCES users(id),location_id INTEGER NOT NULL REFERENCES gym_locations(id),
