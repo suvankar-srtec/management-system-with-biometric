@@ -19,6 +19,24 @@ Only phase/result metadata is logged; templates stay in memory. Remove this
 secret after testing. This opt-in test does not process the production lifecycle
 queue and does not itself mark the website's queued jobs complete.
 
+## Automatic returning-user restoration
+
+After running `node scripts/migrate-biometric-restoration.mjs` and deploying the
+updated Vercel API, set `ADMS_MANAGED_SERIALS` in Railway to a JSON array of the
+configured terminal serials whose ADMS restoration has been verified. For these
+terminals the cloud worker claims normal `restore` jobs from `/api/biometric-vault`,
+uses the encrypted backup returned over private HTTPS, restores the same User ID,
+and confirms the exact fingerprint read-back before completing the job. It renews
+the job lease while the terminal responds. Loss of eligibility or lease cancels
+pending transport operations rather than recording success. The Windows SDK is
+not used. Only current eligible accounts can be restored; expired members must
+complete renewal payment first. Older queued state changes are superseded only
+when a newer valid restoration is the latest requested state for that same user.
+
+This mode processes restoration only. It does not enable untested automatic
+cloud deletion, expiry-based gate blocking, new fingerprint enrollment, or backup
+collection. A user without a saved compatible fingerprint still needs enrollment.
+
 ## Railway deployment
 
 1. Use an available free/trial workspace. Do not upgrade the plan or attach a

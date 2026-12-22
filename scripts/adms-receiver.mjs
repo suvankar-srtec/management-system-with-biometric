@@ -20,7 +20,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  UNIQUE(serial,pin,device_time,status,verify,workcode));`);
  const insert=db.prepare('INSERT OR IGNORE INTO punches(serial,pin,device_time,status,verify,workcode) VALUES(?,?,?,?,?,?)');
  const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval});
- const lifecycle=startTemplateWorker({serial,configPath,fetcher:cloudFetcher,interval:cloudInterval});
+ const lifecycle=startTemplateWorker({serial,configPath,fetcher:cloudFetcher,interval:cloudInterval,...(admsTransport?{sdk:input=>admsTransport.invoke(input),cancelSdk:()=>admsTransport.cancel()}:{})});
  const probe=probePath?enrollmentProbe(probePath,serial):null;
  let lastContact=null;
  const server=http.createServer(async(req,res)=>{
@@ -55,7 +55,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     // No deletion commands or template requests. Never advance device stamps.
     return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=30\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nRealtime=1\nEncrypt=0\n`);
    }
-   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,admsTransport?.next()||(allowDeviceCommands?((await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next()||'OK'):'OK'));
+   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,admsTransport?.observing()?(admsTransport.next()||'OK'):(allowDeviceCommands?((await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next()||'OK'):'OK'));
    if(endpoint==='/iclock/devicecmd'&&['GET','POST'].includes(req.method)){
     let results=[url.searchParams];
     if(req.method==='POST'){

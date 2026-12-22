@@ -16,20 +16,25 @@ export function runTemplateSdk(input,{spawnSdk=spawn}={}){
   child.stdin.end(JSON.stringify(input));
  });
 }
-export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fetch,sdk=runTemplateSdk}){
+export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fetch,sdk=runTemplateSdk,cancelSdk=()=>{}}){
  let busy=false,stopped=false,lastRun=null,lastError=null,configured=false;
  async function sync(){
-  if(busy||stopped)return;busy=true;let job,send;
+  if(busy||stopped)return;busy=true;let job,send,heartbeat,renewing=false,leaseLost=false;
   try{
    let config;try{config=readConnectionFile(configPath,serial);}catch{return;}
-   const target=config.deviceSdk;if(!target?.enabled){configured=false;return;}
+   const adms=config.deviceAdms?.enabled===true;
+   const target=adms?{enabled:true,host:'adms',port:80}:config.deviceSdk;if(!target?.enabled){configured=false;return;}
    const url=new URL(config.url);
    if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/api/biometric-sync'||url.search||url.hash||config.serial!==serial||!/^[a-f0-9]{64}$/.test(config.token||'')||!/^[A-Za-z0-9.-]{1,253}$/.test(target.host||'')||!Number.isInteger(target.port)||target.port<1||target.port>65535)throw Error('INVALID_SDK_CONFIGURATION');
    url.pathname='/api/biometric-vault';configured=true;
    send=async body=>{const response=await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+config.token,'X-Device-Serial':serial},body:JSON.stringify(body)});if(!response.ok)throw Error('VAULT_SERVICE_UNAVAILABLE');return response.json();};
-   ({job}=await send({action:'claim'}));if(!job){lastRun=new Date().toISOString();lastError=null;return;}
+   ({job}=await send({action:'claim',...(adms?{restoreOnly:true}:{})}));if(!job){lastRun=new Date().toISOString();lastError=null;return;}
    if(!Number.isSafeInteger(job.id)||job.id<1||job.serial!==serial||!/^[A-Za-z0-9_-]{1,64}$/.test(job.pin||'')||!['remove','restore','backup'].includes(job.operation)||!/^[a-f0-9]{64}$/.test(job.leaseToken||''))throw Error('INVALID_LIFECYCLE_JOB');
    const base={id:job.id,leaseToken:job.leaseToken},native={serial,pin:job.pin,deviceHost:target.host,port:target.port};
+   if(adms){
+    if(job.operation!=='restore')throw Error('INVALID_CLOUD_RESTORE_JOB');
+    heartbeat=setInterval(async()=>{if(renewing||leaseLost)return;renewing=true;try{if((await send({...base,action:'renew'})).renewed!==true)throw Error('LEASE_LOST');}catch{leaseLost=true;cancelSdk();}finally{renewing=false;}},20000);heartbeat.unref();
+   }
    if(['remove','backup'].includes(job.operation)){
     const exported=await sdk({...native,action:'export'});let snapshot;
     if(exported.exists){
@@ -46,12 +51,14 @@ export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fe
    }else{
     const snapshot=templateSnapshot(job.snapshot,native);
     const restored=await sdk({...native,action:'restore',snapshot});
+    if(leaseLost||stopped)throw Error('RESTORATION_LEASE_LOST');
     if(restored.restored!==true)throw Error('DEVICE_RESTORE_NOT_CONFIRMED');
     if((await send({...base,action:'complete',verified:true,digest:snapshotDigest(snapshot)})).completed!==true)throw Error('DEVICE_RESULT_NOT_CONFIRMED');
+    if(adms)console.info('Cloud fingerprint restoration complete',{id:job.id,pin:job.pin});
    }
    lastRun=new Date().toISOString();lastError=null;
   }catch(error){lastError=/^[A-Z_]{1,40}$/.test(error.message)?error.message:'LIFECYCLE_UNAVAILABLE';if(job&&send)try{await send({action:'failed',id:job.id,leaseToken:job.leaseToken,code:lastError});}catch{}}
-  finally{busy=false;}
+  finally{clearInterval(heartbeat);busy=false;}
  }
  const timer=setInterval(()=>void sync(),interval);timer.unref();
  return {sync,stop(){stopped=true;clearInterval(timer);},status(){return {configured,busy,lastRun,lastError};}};

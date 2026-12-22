@@ -7,7 +7,7 @@ export async function POST(request){
  try{
   const token=request.headers.get('authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1],serial=request.headers.get('x-device-serial');
   if(!token||!serial||!/^[A-Za-z0-9_-]{1,64}$/.test(serial))return Response.json({error:'Device credentials required'},{status:401});
-  const sql=database();const [device]=await sql`SELECT id,serial,token_hash,admin_id,location_id FROM biometric_devices WHERE serial=${serial}`;
+  const sql=database();const [device]=await sql`SELECT id,serial,token_hash,admin_id,location_id,enabled,gym_subscription_active(admin_id) AND gym_account_enabled(admin_id) AS allowed FROM biometric_devices WHERE serial=${serial}`;
   const digest=createHash('sha256').update(token).digest();
   if(!device||!/^[a-f0-9]{64}$/.test(device.token_hash)||!timingSafeEqual(digest,Buffer.from(device.token_hash,'hex')))return Response.json({error:'Invalid device credentials'},{status:401});
   // Cleanup must remain available after an organization/device is disabled.

@@ -35,6 +35,7 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
   observing(){return !!operation;},
   observe(line,table){if(!operation||line.length>70000)return;if(!/^(USER|USERINFO|FP|FINGERTMP)\s/.test(line)&&['USERINFO','USER','FINGERTMP','FP'].includes(table))line=table+' '+line;const match=/^(USER|USERINFO|FP|FINGERTMP)\s+(.*)$/.exec(line);if(!match)return;const row=fields(match[2]),rawPin=/\bPIN=([A-Za-z0-9_-]+)(?=\s|$)/i.exec(match[2])?.[1];if(rawPin===operation.pin&&row.pin!==operation.pin)return finish(Error('ADMS_QUERY_UNSUPPORTED'));if(row.pin!==operation.pin)return;const type=/^(USER|USERINFO)$/.test(match[1])?'user':'finger';if(operation.records.length>=11)return finish(Error('ADMS_QUERY_TOO_LARGE'));operation.records.push({type,fields:row});settled();},
   stop(){closed=true;finish(Error('ADMS_TRANSPORT_STOPPED'));},
+  cancel(){finish(Error('ADMS_OPERATION_CANCELLED'));},
   async invoke(input){
    if(input.serial!==serial||!/^[A-Za-z0-9_-]{1,64}$/.test(input.pin||''))throw Error('INVALID_ADMS_TARGET');
    const {pin}=input;
