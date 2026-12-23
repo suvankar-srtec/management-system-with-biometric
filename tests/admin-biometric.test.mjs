@@ -3,6 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseAdminBiometric,prepareAdminBiometricWrite,createAdminWithBiometric} from '../lib/admin-biometric.mjs';
 const draft={mode:'new',name:'Front entrance',serial:'TEST123',enabled:true,locationName:'City branch'};
+test('new devices enable remote enrollment for both existing and automatically created branches',async()=>{
+ for(const locationId of [null,3]){
+  let insert;
+  const sql=(parts,...values)=>{const text=parts.join('?');if(text.startsWith('SELECT'))return Promise.resolve([{id:3}]);insert=text;return {text,values};};
+  await prepareAdminBiometricWrite(sql,8,{...draft,locationId});
+  assert.match(insert,/receiver_config_ciphertext,remote_enrollment_enabled\)/);assert.match(insert,/TRUE FROM (?:branch|gym_locations)/);
+ }
+});
 test('optional admin device settings validate serial, branch and editable fields',()=>{
  assert.equal(parseAdminBiometric(''),null);assert.deepEqual(parseAdminBiometric(JSON.stringify(draft),{creating:true}),{...draft,locationId:null});
  for(const invalid of [{...draft,serial:'bad serial'},{...draft,locationName:'Main location'},{...draft,locationId:'bad'},{...draft,locationId:'0'},{...draft,enabled:'true'},{...draft,name:''}])assert.throws(()=>parseAdminBiometric(invalid),error=>error.code==='BIOMETRIC_SETUP_INVALID');
