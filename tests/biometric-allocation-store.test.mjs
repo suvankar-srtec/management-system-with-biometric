@@ -4,6 +4,13 @@ import {mkdtempSync,writeFileSync,readFileSync,rmSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {allocationDatabasePath} from '../scripts/biometric-allocation-store.mjs';
+test('same assignment key rotation preserves queued events; reallocation isolates them',()=>{
+ const directory=mkdtempSync(join(tmpdir(),'reader-allocation-'));try{
+  const config={serial:'TEST',token:'a'.repeat(64),allocationId:12},path=allocationDatabasePath(directory,config,'');writeFileSync(path,'pending attendance');
+  assert.equal(allocationDatabasePath(directory,{...config,token:'b'.repeat(64)},''),path);
+  assert.notEqual(allocationDatabasePath(directory,{...config,allocationId:13},''),path);assert.equal(readFileSync(path,'utf8'),'pending attendance');
+ }finally{rmSync(directory,{recursive:true,force:true});}
+});
 test('existing allocation keeps its queue; a new connection key gets a separate queue',()=>{
  const directory=mkdtempSync(join(tmpdir(),'reader-allocation-')),previous=join(directory,'connection.json'),legacy=join(directory,'attendance-TEST.sqlite'),config={serial:'TEST',token:'a'.repeat(64)};
  try{writeFileSync(previous,JSON.stringify(config));writeFileSync(legacy,'old queued attendance');assert.equal(allocationDatabasePath(directory,config,previous),legacy);assert.equal(allocationDatabasePath(directory,config,previous),legacy);

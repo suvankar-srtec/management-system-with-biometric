@@ -5,3 +5,4 @@
 .pool{--brand-hover:#163a65;--brand-heading:#163a65;--brand-ink:#243852}
 .dialog .table .releaseButton{padding:5px 10px;border-radius:6px;background:#c62828!important;color:#fff!important;border:1px solid #c62828!important;font-size:12px}.dialog .table .releaseButton:hover{background:#a51f1f!important}
 :global(:root[data-gym-theme][data-organization-theme]) :global(body .app[data-workspace-role]>main) .dialog .table button.releaseButton{background:#c62828!important;background-image:none!important;color:#fff!important;border-color:#c62828!important}
+.connection{display:block;margin-top:6px;font-size:11px;color:inherit;opacity:.8}

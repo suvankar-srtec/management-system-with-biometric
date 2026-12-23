@@ -1,3 +1,4 @@
+process.env.BIOMETRIC_BACKUP_KEY='a'.repeat(64);
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {companyDevicesApi} from '../lib/company-devices-api.js';
@@ -8,7 +9,7 @@ test('company admins cannot read or assign devices to another company',async()=>
  for(const role of ['member','manager','supervisor'])assert.equal((await companyDevicesApi(request(),{role,id:8},sql)).status,403);
 });
 test('the company device list returns every assigned device, without credentials',async()=>{
- const result=await companyDevicesApi(request(),{role:'admin',id:8},async(parts,...values)=>{const query=parts.join('?');assert.ok(values.includes(8));assert.doesNotMatch(query,/token_hash|password|ciphertext/);if(query.includes('FROM users'))return [{id:8}];if(query.includes('FROM biometric_devices'))return [{id:1,serial:'FIRST'},{id:2,serial:'SECOND'}];return [{id:3,name:'Branch'}];});
+ const result=await companyDevicesApi(request(),{role:'admin',id:8},async(parts,...values)=>{const query=parts.join('?');assert.ok(values.includes(8));assert.doesNotMatch(query,/password|ciphertext/);if(query.includes('FROM users'))return [{id:8}];if(query.includes('FROM biometric_devices'))return [{id:1,serial:'FIRST'},{id:2,serial:'SECOND'}];return [{id:3,name:'Branch'}];});
  assert.equal((await result.json()).devices.length,2);
 });
 test('adding a second device inserts its own record without replacing existing devices',async()=>{

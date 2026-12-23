@@ -1,3 +1,4 @@
+process.env.BIOMETRIC_BACKUP_KEY='a'.repeat(64);
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {biometricAdminApi} from '../lib/biometric-admin-api.js';

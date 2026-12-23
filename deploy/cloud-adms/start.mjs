@@ -1,5 +1,5 @@
 import http from 'node:http';
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {mkdirSync,writeFileSync,readFileSync,readdirSync,unlinkSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createReceiver} from '../../scripts/adms-receiver.mjs';
@@ -9,11 +9,12 @@ import {templateSnapshot} from '../../lib/biometric-template-vault.mjs';
 import {attachRestorationWake} from '../../scripts/biometric-wake-socket.mjs';
 import {allocationDatabasePath} from '../../scripts/biometric-allocation-store.mjs';
 import {createHash} from 'node:crypto';
+import {startReceiverRegistry} from '../../scripts/biometric-receiver-registry.mjs';
 
 export function cloudTestConnections(text,appOrigin='https://srtecbiometric.vercel.app'){
  if(typeof text!=='string'||Buffer.byteLength(text)>65536)throw Error('Private device connections required');
  let rows;try{rows=JSON.parse(text);}catch{throw Error('Invalid private device connections');}
- if(!Array.isArray(rows)||!rows.length||rows.length>20)throw Error('Configure between 1 and 20 devices');
+ if(!Array.isArray(rows)||!rows.length||rows.length>100)throw Error('Configure between 1 and 100 devices');
  const serials=new Set(),expected=new URL(appOrigin);
  if(expected.protocol!=='https:'||expected.username||expected.password||expected.pathname!=='/'||expected.search||expected.hash)throw Error('Invalid application origin');
  return rows.map(row=>{
@@ -32,8 +33,12 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
  for(const config of connections)if(managed.has(config.serial))config.deviceAdms={enabled:true};
  const directory=resolve(dataDirectory),configDirectory=resolve(directory,'connections');
  mkdirSync(configDirectory,{recursive:true,mode:0o700});
- const databasePaths=new Map(connections.map(config=>[config.serial,allocationDatabasePath(directory,config,resolve(configDirectory,'cloud-config-'+config.serial+'.json'))]));
- for(const config of connections)writeFileSync(resolve(configDirectory,'cloud-config-'+config.serial+'.json'),JSON.stringify(config),{mode:0o600});
+ const saved=new Map(connections.map(config=>[config.serial,config]));
+ for(const file of readdirSync(configDirectory))if(/^cloud-config-[A-Za-z0-9_-]{1,64}\.json$/.test(file))try{const raw=JSON.parse(readFileSync(resolve(configDirectory,file),'utf8'));if(raw.receiverRegistry===true){const [config]=cloudTestConnections(JSON.stringify([raw]),appOrigin);if(Number.isSafeInteger(raw.receiverAllocationId)&&raw.receiverAllocationId>0)config.receiverAllocationId=raw.receiverAllocationId;saved.set(config.serial,config);managed.add(config.serial);}}catch{}
+ connections=[...saved.values()];
+ for(const config of connections)if(managed.has(config.serial))config.deviceAdms={enabled:true};
+ const databasePaths=new Map(connections.map(config=>[config.serial,allocationDatabasePath(directory,{...config,allocationId:config.receiverAllocationId},resolve(configDirectory,'cloud-config-'+config.serial+'.json'))]));
+ for(const config of connections)writeFileSync(resolve(configDirectory,'cloud-config-'+config.serial+'.json'),JSON.stringify({...config,...(managed.has(config.serial)?{receiverRegistry:true}:{})}),{mode:0o600});
  const allowed=new Set(connections.map(config=>config.serial));
  let transport=null,testTimer;
  if(restoreTest&&Number.isFinite(restoreTest.expiresAt)&&restoreTest.expiresAt<=Date.now())restoreTest=undefined;
@@ -60,8 +65,19 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
   if(request.url==='/readyz'&&request.method==='GET'){response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return response.end(JSON.stringify({ok:true,mode:managed.size?'cloud-restoration':'cloud-attendance-test'}));}
   hub.emit('request',request,response);
  });
- server.on('close',()=>{clearTimeout(testTimer);hub.emit('close');});
- attachRestorationWake(server,{token:wakeToken,discover:()=>hub.detectedDevices(),release:signal=>{const config=connections.find(config=>config.serial===signal.serial);if(config&&createHash('sha256').update(config.token).digest('hex')===signal.tokenHash)hub.cancelDeviceWork(signal.serial);},wake:()=>{console.info('Cloud restoration wake received');hub.wakeRestorations();}});
+ const registry=restoreTest?null:startReceiverRegistry({origin:appOrigin||'https://srtecbiometric.vercel.app',token:wakeToken,fetcher,install:raw=>{
+  const [config]=cloudTestConnections(JSON.stringify([raw]),appOrigin),existing=connections.find(row=>row.serial===config.serial),path=resolve(configDirectory,'cloud-config-'+config.serial+'.json');
+  const changed=!existing||existing.token!==config.token||existing.receiverAllocationId!==raw.allocationId||!managed.has(config.serial)||!hub.hasDevice(config.serial);
+  if(changed)hub.removeDevice(config.serial);
+  databasePaths.set(config.serial,allocationDatabasePath(directory,{...config,allocationId:raw.allocationId},path));config.deviceAdms={enabled:true};config.receiverAllocationId=raw.allocationId;
+  writeFileSync(path,JSON.stringify({...config,receiverRegistry:true}),{mode:0o600});
+  connections=connections.filter(row=>row.serial!==config.serial);connections.push(config);allowed.add(config.serial);managed.add(config.serial);
+  if(changed)hub.configureDevice(config.serial,path,databasePaths.get(config.serial));
+ },remove:serial=>{hub.removeDevice(serial);connections=connections.filter(row=>row.serial!==serial);allowed.delete(serial);managed.delete(serial);try{unlinkSync(resolve(configDirectory,'cloud-config-'+serial+'.json'));}catch(error){if(error.code!=='ENOENT')throw error;}},list:()=>connections.map(config=>config.serial)});
+ server.registryStatus=()=>registry?.status();
+ server.syncRegistry=()=>registry?.sync();
+ server.on('close',()=>{registry?.stop();clearTimeout(testTimer);hub.emit('close');});
+ attachRestorationWake(server,{token:wakeToken,discover:()=>hub.detectedDevices(),release:signal=>{const config=connections.find(config=>config.serial===signal.serial);if(config&&createHash('sha256').update(config.token).digest('hex')===signal.tokenHash)hub.cancelDeviceWork(signal.serial);void registry?.sync();},wake:()=>{void registry?.sync();hub.wakeRestorations();}});
  return server;
 }
 

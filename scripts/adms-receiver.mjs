@@ -19,10 +19,10 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  workcode TEXT NOT NULL, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE(serial,pin,device_time,status,verify,workcode));`);
  const insert=db.prepare('INSERT OR IGNORE INTO punches(serial,pin,device_time,status,verify,workcode) VALUES(?,?,?,?,?,?)');
- const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval});
+ let lastContact=null;
+ const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval,deviceContact:()=>lastContact});
  const lifecycle=startTemplateWorker({serial,configPath,fetcher:cloudFetcher,interval:admsTransport?5000:cloudInterval,...(admsTransport?{sdk:input=>admsTransport.invoke(input),cancelSdk:()=>admsTransport.cancel()}:{})});
  const probe=probePath?enrollmentProbe(probePath,serial):null;
- let lastContact=null;
  const server=http.createServer(async(req,res)=>{
   const send=(status,text)=>{res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});res.end(text);};
   try {

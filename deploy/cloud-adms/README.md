@@ -5,6 +5,26 @@ is not part of the data path. It reuses the existing serial-specific receiver,
 SQLite retry store, private HTTPS cloud sync and server-side attendance mapping.
 It does not require the Next.js website to move away from Vercel.
 
+## Automatic cloud device registration
+
+Run `node scripts/migrate-biometric-registry.mjs` before deploying this version.
+New assignments and key rotations save the private receiver connection encrypted
+in the database in the same write as the assignment. Both services require the
+existing shared `BIOMETRIC_WAKE_TOKEN`; Vercel also needs `BIOMETRIC_BACKUP_KEY`.
+The receiver retrieves active connections over authenticated HTTPS, installs them
+on its private persistent volume, then acknowledges the current assignment and
+key. The website notifies it after saving; a 30-second retry covers missed wakes.
+Adding a reader requires no manual connection-file upload or receiver redeploy.
+Existing connections must be securely seeded before enabling the registry; a
+missing encrypted connection stops reconciliation without dropping working readers.
+
+Device info distinguishes **Configuring cloud**, **Waiting for device** and
+**Connected**. Connected requires recent actual ADMS contact, not just a cloud
+heartbeat. The terminal still needs Internet access and the cloud ADMS server
+address and port configured. Registration cannot repair incorrect terminal network
+settings. Released assignments are removed from the receiver; their durable queue
+history remains isolated from subsequent company assignments.
+
 By default the test accepts attendance and device polling only. It sends no enrollment,
 name-change, unlock, fingerprint-deletion or restoration commands. The Windows
 SDK cannot run in this Linux container and cannot reach a terminal's LAN address.
@@ -61,8 +81,8 @@ back to another reader requires another explicit manual request. Deletion still
 removes the user from every mapped reader. Pending copies are cancelled if the
 account is archived, so they cannot delay device cleanup.
 Normal initial backup jobs remain outside cloud processing unless selected for
-a manual copy. Each device still requires its own private receiver connection
-and inclusion in `ADMS_MANAGED_SERIALS`; disabled readers cannot be destinations.
+a manual copy. The authenticated registry installs each assigned reader's private
+connection and enables its cloud worker; disabled readers cannot be destinations.
 
 For deletion, the transport issues a single-use receipt for its freshly queried
 snapshot. The worker can reuse that read for at most five seconds while saving

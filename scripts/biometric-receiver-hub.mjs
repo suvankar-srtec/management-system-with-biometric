@@ -40,7 +40,7 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,databasePat
   if(url.pathname==='/health'){
    if(!local(req.socket.remoteAddress))return send(403,{error:'Local access only'});
    if(req.method!=='GET')return send(405,{error:'Unsupported request'});
-   return send(200,{...receivers.get(primarySerial).receiverStatus(),mode:'multi-device-receiver',devices:[...receivers].map(([serial,receiver])=>({serial,...receiver.receiverStatus()})),detectedDevices:contacts()});
+   return send(200,{...(receivers.get(primarySerial)||receivers.values().next().value)?.receiverStatus(),mode:'multi-device-receiver',devices:[...receivers].map(([serial,receiver])=>({serial,...receiver.receiverStatus()})),detectedDevices:contacts()});
   }
   const endpoint=url.pathname.replace(/\.aspx$/,'');
   if(!['/iclock/cdata','/iclock/getrequest','/iclock/devicecmd'].includes(endpoint)||!['GET','POST'].includes(req.method))return send(404,{error:'Not found'});
@@ -55,5 +55,8 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,databasePat
  server.wakeRestorations=()=>{for(const receiver of receivers.values())receiver.wakeRestoration?.();};
  server.detectedDevices=()=>contacts().map(({serial,lastContact})=>({serial,lastContact}));
  server.cancelDeviceWork=serial=>receivers.get(serial)?.cancelDeviceWork?.();
+ server.hasDevice=serial=>receivers.has(serial);
+ server.removeDevice=serial=>{const receiver=receivers.get(serial);if(receiver){receivers.delete(serial);receiver.emit('close');}};
+ server.configureDevice=(serial,configPath,databasePath)=>{if(!serialPattern.test(serial))throw Error('Invalid device serial');server.removeDevice(serial);add(serial,configPath,databasePath);};
  return server;
 }

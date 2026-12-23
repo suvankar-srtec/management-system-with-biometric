@@ -20,6 +20,8 @@ export async function POST(request){
   let body,events,commandResults,enrollmentResults;
   try{body=await boundedJson(request);if(!Array.isArray(body.events)||body.events.length>100)throw new Error('Send at most 100 events');events=body.events.map(validatePunch);commandResults=validateNameResults(body.commandResults);enrollmentResults=validateEnrollmentResults(body.enrollmentResults);if(body.enrollmentClaim!==undefined&&(!Number.isInteger(body.enrollmentClaim)||body.enrollmentClaim<1000000000||body.enrollmentClaim>1899999999))throw Error('Invalid enrollment claim');}catch(error){return reply({error:error.message},400);}
   if(body.enrollmentClaim!==undefined)return reply({enrollmentCommand:await claimRemoteEnrollment(sql,device,body.enrollmentClaim)});
+  let contact=null;
+  if(body.deviceContactAt!==undefined){if(typeof body.deviceContactAt!=='string'||body.deviceContactAt.length>32||!Number.isFinite(Date.parse(body.deviceContactAt))||Date.parse(body.deviceContactAt)>Date.now()+60000)return reply({error:'Invalid device contact time'},400);contact=body.deviceContactAt;}
   // All inserts commit before acknowledging durable cloud receipt. Retries use
   // the natural event key; a crash during projection cannot lose an event.
   const stored=await sql.transaction(events.map(e=>sql`INSERT INTO biometric_events(device_id,admin_id,location_id,pin,device_time,status,verify,workcode)
@@ -28,7 +30,7 @@ export async function POST(request){
   const ids=stored.flat().map(row=>row.id);
   if(ids.length!==events.length)return reply({error:'Device was disabled; retry after configuration'},409);
   if(ids.length)await sql`SELECT process_biometric_event(id) FROM biometric_events WHERE id=ANY(${ids}::bigint[]) ORDER BY id`;
-  await sql`UPDATE biometric_devices SET last_seen_at=now() WHERE id=${device.id}`;
+  await sql`UPDATE biometric_devices SET last_seen_at=now(),device_contact_at=GREATEST(device_contact_at,${contact}::timestamptz) WHERE id=${device.id} AND released_at IS NULL`;
   const nameUpdates=await syncDeviceNames(sql,device,commandResults);
   const enrollmentCommands=await syncRemoteEnrollments(sql,device,enrollmentResults);
   return reply({stored:events.length,nameUpdates,commandResultsAccepted:true,enrollmentCommands,enrollmentResultsAccepted:true});

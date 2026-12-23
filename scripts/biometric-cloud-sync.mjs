@@ -2,7 +2,7 @@ import {readConnectionFile} from './biometric-connection-file.mjs';
 import {nameCommandStore} from './biometric-name-commands.mjs';
 import {remoteEnrollmentStore} from './biometric-remote-commands.mjs';
 
-export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetch}){
+export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetch,deviceContact=()=>null}){
  if(!db.prepare('PRAGMA table_info(punches)').all().some(row=>row.name==='cloud_synced_at'))db.exec('ALTER TABLE punches ADD COLUMN cloud_synced_at TEXT');
  const names=nameCommandStore(db,serial);
  const enrollments=remoteEnrollmentStore(db,serial);
@@ -18,7 +18,8 @@ export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetc
    const rows=db.prepare('SELECT * FROM punches WHERE serial=? AND cloud_synced_at IS NULL ORDER BY id LIMIT 100').all(serial);
    const commandResults=names.results();
    const enrollmentResults=enrollments.results();
-   const response=await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+config.token,'X-Device-Serial':serial},body:JSON.stringify({events:rows.map(row=>({pin:row.pin,deviceTime:row.device_time,status:row.status,verify:row.verify,workcode:row.workcode})),commandResults,enrollmentResults})});
+   const contact=deviceContact();
+   const response=await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+config.token,'X-Device-Serial':serial},body:JSON.stringify({events:rows.map(row=>({pin:row.pin,deviceTime:row.device_time,status:row.status,verify:row.verify,workcode:row.workcode})),commandResults,enrollmentResults,...(contact?{deviceContactAt:contact}:{})})});
    if(!response.ok)throw new Error('Cloud returned HTTP '+response.status);
    const ack=await response.json();if(ack.stored!==rows.length)throw new Error('Cloud did not confirm all records');
    if(stopped)return;
