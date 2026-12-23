@@ -6,7 +6,21 @@ import {tmpdir} from 'node:os';
 import {once} from 'node:events';
 import {createCloudTest,cloudTestConnections} from '../deploy/cloud-adms/start.mjs';
 import {createHash} from 'node:crypto';
+import WebSocket from 'ws';
 const connection={serial:'CLOUDTEST',url:'https://srtecbiometric.vercel.app/api/biometric-sync',token:'a'.repeat(64)};
+test('managed cloud reader receives enrollment immediately on wake and reports completion',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-cloud-enroll-'));
+ const job={id:1000000001,pin:'ME-TEST-01',expiresAt:new Date(Date.now()+60000).toISOString()};let claimed=false,completed=false;
+ const fetcher=async(url,options)=>{const body=JSON.parse(options.body);if(new URL(url).pathname==='/api/biometric-vault')return Response.json({job:null});if(body.enrollmentClaim){assert.equal(body.enrollmentClaim,job.id);assert.equal(claimed,false);claimed=true;return Response.json({enrollmentCommand:job});}if(body.enrollmentResults?.some(row=>row.id===job.id&&row.returnCode===0))completed=true;return Response.json({stored:body.events.length,enrollmentCommands:claimed?[]:[job],enrollmentResultsAccepted:true});};
+ const server=createCloudTest({connections:[connection],managedSerials:[connection.serial],dataDirectory:directory,fetcher,cloudInterval:999999,wakeToken:'b'.repeat(64)});
+ try{server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+  const socket=new WebSocket(base.replace('http:','ws:')+'/restoration-wake',{headers:{Authorization:'Bearer '+'b'.repeat(64)}});await once(socket,'open');socket.send('{"type":"wake"}');await once(socket,'message');socket.close();await once(socket,'close');
+  let command='';for(let i=0;i<60;i++){command=await(await fetch(base+'/iclock/getrequest?SN=CLOUDTEST')).text();if(command.includes('ENROLL_FP'))break;await new Promise(resolve=>setTimeout(resolve,10));}
+  assert.match(command,/ENROLL_FP PIN=ME-TEST-01/);assert.equal(await(await fetch(base+'/iclock/getrequest?SN=CLOUDTEST')).text(),'OK');
+  await fetch(base+'/iclock/devicecmd?SN=CLOUDTEST',{method:'POST',body:'ID=1000000001&Return=0&CMD=ENROLL_FP'});
+  for(let i=0;i<60&&!completed;i++)await new Promise(resolve=>setTimeout(resolve,10));assert.equal(completed,true);
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});
 test('cloud registry adds a second reader without restart, persists it, rotates keys and releases it safely',async()=>{
  const directory=mkdtempSync(join(tmpdir(),'adms-registry-'));let server;
  const second={...connection,serial:'SECOND',token:'c'.repeat(64)};

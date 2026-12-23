@@ -113,7 +113,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
   } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
  });
  server.receiverStatus=()=>({cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),lastContact,punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count});
- server.wakeRestoration=()=>{void lifecycle.sync();};
+ server.wakeRestoration=()=>{void cloud.sync();void lifecycle.sync();};
  server.cancelDeviceWork=()=>admsTransport?.cancel();
  server.on('close',()=>{admsTransport?.stop();cloud.stop();lifecycle.stop();db.close();});
  return server;

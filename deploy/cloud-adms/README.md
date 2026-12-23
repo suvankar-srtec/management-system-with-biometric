@@ -30,6 +30,15 @@ name-change, unlock, fingerprint-deletion or restoration commands. The Windows
 SDK cannot run in this Linux container and cannot reach a terminal's LAN address.
 Do not describe this test as a completed migration of those features.
 
+Registry-managed readers also process remotely approved fingerprint enrollment.
+Creating an enrollment ticket sends a private wake notification immediately; the
+receiver fetches the queue without waiting for the attendance sync interval, then
+obtains a fresh API approval before dispatching `ENROLL_FP` on the next device
+poll. A device success acknowledgement is required before verification turns
+green. Cancelled, expired, disabled or mismatched requests cannot be dispatched.
+Attendance-only readers and controlled restoration tests keep enrollment disabled.
+Name changes remain filtered in this cloud mode.
+
 An explicitly authorized, short-lived `ADMS_RESTORE_TEST` secret can enable one
 controlled `query` or `restore` operation for a selected serial and User ID. The
 test requires an expiry within 15 minutes. Restoration validates the saved

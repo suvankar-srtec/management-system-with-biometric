@@ -6,9 +6,9 @@ export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetc
  if(!db.prepare('PRAGMA table_info(punches)').all().some(row=>row.name==='cloud_synced_at'))db.exec('ALTER TABLE punches ADD COLUMN cloud_synced_at TEXT');
  const names=nameCommandStore(db,serial);
  const enrollments=remoteEnrollmentStore(db,serial);
- let busy=false,stopped=false,lastSync=null,lastError=null,configured=false,latestConfig=null,claimBusy=false;
+ let busy=false,rerun=false,stopped=false,lastSync=null,lastError=null,configured=false,latestConfig=null,claimBusy=false;
  async function sync(){
-  if(busy||stopped)return;busy=true;
+  if(stopped)return;if(busy){rerun=true;return;}busy=true;
   try{
    let config;
    try{config=readConnectionFile(configPath,serial);}catch(error){if(error.code==='ENOENT'){configured=false;return;}throw new Error('Invalid cloud connection file');}
@@ -28,7 +28,7 @@ export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetc
    lastSync=new Date().toISOString();lastError=null;latestConfig=config;
    if(rows.length)console.info('Biometric cloud sync complete',{records:rows.length});
   }catch(error){lastError=error.message?.startsWith('Cloud returned HTTP')?error.message:'Cloud sync failed; local records retained';}
-  finally{busy=false;}
+  finally{busy=false;if(rerun&&!stopped){rerun=false;queueMicrotask(()=>void sync());}}
  }
  const timer=setInterval(()=>void sync(),interval);timer.unref();
  const healthy=()=>!stopped&&configured&&!lastError&&lastSync&&Date.now()-Date.parse(lastSync)<60000;
