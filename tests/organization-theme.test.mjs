@@ -1,21 +1,39 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {organizationTheme} from '../lib/organization-theme.mjs';import {contrastRatio} from '../lib/gym-theme.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {organizationTheme} from '../lib/organization-theme.mjs';
+import {organizationThemeOptions,companyTheme,normalizeOrganizationTheme} from '../lib/organization-theme-options.mjs';
+import {organizationColorSchemes} from '../lib/organization-color-schemes.mjs';
+import {contrastRatio} from '../lib/gym-theme.mjs';
 const rgb=hex=>hex.slice(1).match(/../g).map(value=>parseInt(value,16));
-test('logo palette keeps its hue and readable foregrounds across light, bright and dark logos',()=>{for(const color of [[240,20,30],[255,240,0],[0,255,0],[0,200,255],[255,0,120],[30,30,120]]){const theme=organizationTheme([...color,255]),accent=rgb(theme['--brand-accent']);assert.ok(contrastRatio(accent,[255,255,255])>=4.5);assert.ok(contrastRatio(rgb(theme['--brand-heading']),rgb(theme['--brand-soft']))>=4.5);assert.ok(contrastRatio(rgb(theme['--brand-heading']),rgb(theme['--brand-canvas']))>=4.5);assert.ok(contrastRatio(rgb(theme['--brand-navigation']),[255,255,255])>=4.5);assert.ok(contrastRatio(rgb(theme['--brand-ink']),rgb(theme['--brand-soft']))>=7);assert.ok(contrastRatio(rgb(theme['--brand-muted']),rgb(theme['--brand-soft']))>=4.5);}const red=rgb(organizationTheme([240,20,30,255])['--brand-accent']);assert.ok(red[0]>red[1]*3);});
-test('theme tokens stay namespaced and semantic status colours remain separate',()=>{const theme=organizationTheme([240,20,30,255]);assert.ok(Object.keys(theme).every(key=>key.startsWith('--brand-')));assert.equal(theme['--gym-accent'],undefined);assert.equal(theme['--navigation-blue'],undefined);});
-
-
-test('all company presets retain contrast for bright and neutral logos',async()=>{const {organizationThemeOptions}=await import('../lib/organization-theme-options.mjs');assert.equal(organizationThemeOptions.length,6);for(const pixels of [[240,20,30,255],[255,240,0,255],[0,255,0,255],[25,25,25,255]]){const outputs=new Set();for(const option of organizationThemeOptions){const t=organizationTheme(pixels,option.id),accent=rgb(t['--brand-accent']);assert.ok(contrastRatio(accent,[255,255,255])>=4.5,option.id);assert.ok(contrastRatio(rgb(t['--brand-heading']||t['--brand-accent']),rgb(t['--brand-canvas']))>=4.5,option.id);assert.ok(contrastRatio(rgb(t['--brand-navigation']),rgb(t['--brand-navigation-ink']||'#ffffff'))>=4.5,option.id);outputs.add(JSON.stringify(t));}assert.equal(outputs.size,organizationThemeOptions.length);}});
-test('theme selection is validated and defaults safely for legacy companies',async()=>{const {normalizeOrganizationTheme,companyTheme}=await import('../lib/organization-theme-options.mjs');assert.equal(companyTheme(null),'default');assert.equal(companyTheme({theme:'cool'}),'glassmorphism');assert.equal(companyTheme('{"theme":"warm"}'),'minimalism');assert.equal(companyTheme({theme:'invalid'}),'default');assert.throws(()=>normalizeOrganizationTheme('url(javascript:bad)'));});
-
-test('red logos retain red actions and black or neutral navigation without invented colours',async()=>{const {organizationThemeOptions}=await import('../lib/organization-theme-options.mjs');for(const option of organizationThemeOptions){const t=organizationTheme([240,20,30,255,15,15,15,255],option.id);for(const key of ['--brand-accent','--brand-nav-active']){const [r,g,b]=rgb(t[key]);assert.ok(r>g*3&&r>b*3,option.id+' '+key);}assert.ok(contrastRatio(rgb(t['--brand-nav-item']),rgb(t['--brand-nav-ink']||'#ffffff'))>=4.5,option.id);assert.ok(contrastRatio(rgb(t['--brand-feature-ink']),rgb(t['--brand-feature-surface']))>=4.5,option.id);assert.equal(t['--brand-secondary'],'#0f0f0f');}});
-
-test('gradient headings and body text remain readable over its darkest stop',()=>{for(const p of [[240,20,30,255],[255,240,0,255],[0,255,0,255],[25,25,25,255]]){const t=organizationTheme(p,'glassmorphism'),stop=t['--brand-canvas-image'].match(/#[a-f0-9]{6}/i)[0];for(const key of ['--brand-accent','--brand-hover','--brand-ink','--brand-muted'])assert.ok(contrastRatio(rgb(t[key]),rgb(stop))>=4.5,key);}});
-
-test('the six design systems have distinct rendering contracts',async()=>{const {organizationThemeOptions,normalizeOrganizationTheme}=await import('../lib/organization-theme-options.mjs');assert.deepEqual(organizationThemeOptions.map(o=>o.name),['Neumorphism','Glassmorphism','Skeuomorphism','Claymorphism','Minimalism','Flat Design']);const get=id=>organizationTheme([240,20,30,255],id);assert.ok(contrastRatio(rgb(get('neumorphism')['--brand-ink']),rgb(get('neumorphism')['--brand-surface']))>=7);assert.match(get('neumorphism')['--brand-card-shadow'],/-5px/);assert.match(get('glassmorphism')['--brand-surface'],/rgba/);assert.match(get('glassmorphism')['--brand-backdrop'],/blur/);assert.match(get('skeuomorphism')['--brand-surface-image'],/repeating-linear-gradient/);assert.match(get('claymorphism')['--brand-card-shadow'],/inset/);assert.equal(get('minimalism')['--brand-design'],'minimalism');assert.equal(get('flat')['--brand-radius'],'10px');assert.equal(get('flat')['--brand-card-edge'],'1px');assert.equal(normalizeOrganizationTheme('logo'),'neumorphism');assert.equal(normalizeOrganizationTheme('cool'),'glassmorphism');});
-
-test('previous company theme choices map to the new designs',async()=>{const {companyTheme}=await import('../lib/organization-theme-options.mjs');assert.equal(companyTheme({theme:'bento'}),'minimalism');assert.equal(companyTheme({theme:'brutalism'}),'flat');});
-
-
-test('six logo-led variants carry distinct compositions and readable navigation',()=>{const ids=['neumorphism','glassmorphism','skeuomorphism','claymorphism','minimalism','flat'];assert.equal(new Set(ids.map(id=>organizationTheme([200,10,30,255,10,10,10,255],id)['--brand-layout'])).size,6);});
-
-test('removed options safely resolve to one of the six retained designs',async()=>{const {normalizeOrganizationTheme}=await import('../lib/organization-theme-options.mjs');for(const [old,current] of Object.entries({material:'flat','soft-ui':'claymorphism',dark:'neumorphism',fluent:'glassmorphism',gradient:'flat',swiss:'minimalism'}))assert.equal(normalizeOrganizationTheme(old),current);});
+const legacy=['neumorphism','glassmorphism','skeuomorphism','claymorphism','minimalism','flat'];
+test('every old saved design renders a fixed color palette with the standard layout',()=>{
+ for(const id of legacy){const theme=organizationTheme([],id);assert.equal(theme['--brand-layout'],'standard');assert.ok(organizationColorSchemes.some(option=>option.id===theme['--brand-design']));assert.ok(!legacy.includes(theme['--brand-design']));}
+});
+test('logo colors do not alter the chosen palette or layout',()=>{
+ for(const id of [...legacy,...organizationColorSchemes.map(option=>option.id)])assert.deepEqual(organizationTheme([],id),organizationTheme([240,0,0,255],id));
+});
+test('theme tokens remain namespaced and semantic status colors stay separate',()=>{
+ const theme=organizationTheme([]);assert.ok(Object.keys(theme).every(key=>key.startsWith('--brand-')));assert.equal(theme['--gym-accent'],undefined);assert.equal(theme['--navigation-blue'],undefined);
+});
+test('all legacy and new themes keep readable text and navigation',()=>{
+ for(const id of [...legacy,...organizationColorSchemes.map(option=>option.id)]){const t=organizationTheme([],id);for(const [ink,surface] of [['--brand-ink','--brand-surface'],['--brand-heading','--brand-canvas'],['--brand-navigation-ink','--brand-navigation'],['--brand-feature-ink','--brand-feature-surface']])assert.ok(contrastRatio(rgb(t[ink]),rgb(t[surface]))>=4.5,id);}
+});
+test('theme selections remain validated and legacy records remain readable',()=>{
+ assert.equal(companyTheme(null),'default');assert.equal(companyTheme({theme:'cool'}),'glassmorphism');assert.equal(companyTheme({theme:'invalid'}),'default');assert.throws(()=>normalizeOrganizationTheme('url(javascript:bad)'));
+});
+test('midnight is a color scheme and never resolves to the old horizontal layout',()=>{
+ const theme=organizationTheme([],'midnight');assert.equal(theme['--brand-design'],'midnight');assert.equal(theme['--brand-layout'],'standard');assert.equal(theme['--brand-surface-image'],'none');
+});
+test('all old alias selections use the same standard geometry',()=>{
+ for(const id of ['logo','cool','warm','bento','brutalism','material','soft-ui','dark','fluent','gradient','swiss'])assert.equal(organizationTheme([],id)['--brand-layout'],'standard',id);
+});
+test('company color tokens keep card and control geometry identical',()=>{
+ const keys=['--brand-layout','--brand-radius','--brand-control-radius','--brand-card-edge','--brand-card-shadow','--brand-control-shadow','--brand-backdrop'];const baseline=organizationTheme([],'default');for(const option of organizationColorSchemes)for(const key of keys)assert.equal(organizationTheme([],option.id)[key],baseline[key],option.id+' '+key);
+});
+test('runtime theme stylesheet contains no design-specific navigation or dashboard layouts',()=>{
+ const css=readFileSync(new URL('../app/organization-theme.css',import.meta.url),'utf8');assert.doesNotMatch(css,/data-organization-theme=/);assert.doesNotMatch(css,/grid-template|grid-column|grid-row|flex-direction|position:|margin-left|width:100%/);
+});
+test('every stored design option resolves without activating its old layout identifier',()=>{
+ for(const option of organizationThemeOptions)assert.ok(organizationColorSchemes.some(scheme=>scheme.id===organizationTheme([],option.id)['--brand-design']));
+});
