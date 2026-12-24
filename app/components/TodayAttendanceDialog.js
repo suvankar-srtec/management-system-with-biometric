@@ -4,17 +4,19 @@ import {createPortal} from 'react-dom';
 import {requestApi} from '../../lib/api-client.mjs';
 import {isSilentCancellation} from '../../lib/silent-notices.mjs';
 
-const columns=['Name','Phone','Location'];
+const columns=['Name','Phone','Location','In time (IST)','Out time (IST)'];
+const time=value=>value&&Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true,timeZone:'Asia/Kolkata'}).format(new Date(value)):'—';
 
 export default function TodayAttendanceDialog({status,onClose}){
  const dialog=useRef(null),sheet=status,[data,setData]=useState(null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  useEffect(()=>{const element=dialog.current,previous=document.activeElement;element.showModal();return()=>{element.close();previous?.focus?.();};},[]);
  useEffect(()=>{
   let active=true;const controller=new AbortController();setData(null);setError('');
-  requestApi('today-attendance?status='+sheet,'GET',undefined,{signal:controller.signal,silent:true})
-   .then(value=>{if(active)setData(value);})
-   .catch(e=>{if(active&&!isSilentCancellation(e))setError(e.message);});
-  return()=>{active=false;controller.abort();};
+  let pending=false;const refresh=()=>{if(pending||document.hidden)return;pending=true;return requestApi('today-attendance?status='+sheet,'GET',undefined,{signal:controller.signal,silent:true})
+   .then(value=>{if(active){setData(value);setError('');}})
+   .catch(e=>{if(active&&!isSilentCancellation(e))setError(e.message);}).finally(()=>{pending=false;});};
+  void refresh();const timer=setInterval(refresh,15000);document.addEventListener('visibilitychange',refresh);
+  return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);controller.abort();};
  },[sheet,retry]);
  const current=data?.status===sheet?data:null;
  return createPortal(
@@ -25,7 +27,7 @@ export default function TodayAttendanceDialog({status,onClose}){
     <table className="attendance-sheet"><caption className="attendance-sheet-caption">{sheet} members today</caption><thead>
      <tr>{columns.map(column=><th scope="col" key={column}>{column}</th>)}</tr>
     </thead><tbody>
-     {current?.members.map(member=><tr key={member.id}><td>{member.name}</td><td>{member.phone||'-'}</td><td>{member.location||'Unassigned'}</td></tr>)}
+     {current?.members.map(member=><tr key={member.id}><td>{member.name}</td><td>{member.phone||'-'}</td><td>{member.location||'Unassigned'}</td><td>{time(member.firstIn)}</td><td>{time(member.lastOut)}</td></tr>)}
      {!current&&!error&&<tr><td colSpan={columns.length} className="attendance-sheet-message" role="status">Loading members...</td></tr>}
      {current&&!current.members.length&&<tr><td colSpan={columns.length} className="attendance-sheet-message">No {sheet.toLowerCase()} members today.</td></tr>}
     </tbody></table>

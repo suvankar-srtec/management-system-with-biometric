@@ -31,3 +31,4 @@
 .scan-qr-dialog .scanner-close-icon:hover{background:#ffe4e6}
 
 @media(max-width:480px){.today-attendance-dialog .attendance-sheet :is(th,td){padding:10px 7px;font-size:12px}.today-attendance-dialog>header p{font-size:12px}.today-attendance-dialog .attendance-sheet tr>:first-child{width:30%}.today-attendance-dialog .attendance-sheet tr>:nth-child(2){width:40%}}
+.today-attendance-dialog{width:min(980px,calc(100vw - 24px))}.today-attendance-dialog .attendance-sheet{min-width:760px}.today-attendance-dialog .attendance-sheet tr>:first-child{width:24%}.today-attendance-dialog .attendance-sheet tr>:nth-child(2){width:23%}.today-attendance-dialog .attendance-sheet tr>:nth-child(4),.today-attendance-dialog .attendance-sheet tr>:nth-child(5){width:17%;white-space:nowrap}
