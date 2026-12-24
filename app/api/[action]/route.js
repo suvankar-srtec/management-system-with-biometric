@@ -1,3 +1,4 @@
+import {deliveryPolicyError} from '../../../lib/delivery-policy.mjs';
 import {returningMemberApi} from '../../../lib/returning-member-api.js';
 import {notifyBiometricWorker} from '../../../lib/biometric-wake.mjs';
 import {deleteMemberApi} from '../../../lib/member-delete-api.js';
@@ -79,6 +80,7 @@ try {
  if(!['returning-member','today-attendance','plan-custom-fields','account-plan','trainers','trainer-access','trainer-workspace','trainer-member-pass','member-transfer','announcements','announcement-file','support','workspace','employee-roles','employees','employee-details','member-queries','product-inventory','support','gym-subscription','membership-addons','lead-followups','membership-renew','member-groups','leads','staff-pass','supplement-image','supplements','supplement-cart','supplement-orders','payment-info','admin-recent-activity','gym-logo','member-time-calendar','gym-time-report','videos','video-stream','member-login','member-pass','member-otp-request','member-otp-verify','member-otp-set-password','otp-request','otp-verify','otp-set-password','manager-registration','managers','manager-dashboard','audit','gym-locations','supervisor-summary','gate-pass','gate-pass-scan','whatsapp-gate-pass','login','logout','me','superadmins','admins','members','supervisors','credentials','plans','member-photo','member-registration','memberships','membership-payments','users','attendance'].includes(action))return fail('Not found',404);
  if(['POST','PATCH','DELETE'].includes(req.method)&&!sameRequestOrigin(req))return fail('Invalid origin',403);
  if(action==='logout')return await logoutApi(req,database);
+ if(['credentials','whatsapp-gate-pass','otp-request','member-otp-request'].includes(action)){const deliveryError=deliveryPolicyError(action,['otp-request','member-otp-request'].includes(action)?await req.clone().json():undefined);if(deliveryError)return fail(deliveryError.error,deliveryError.status);}
  if(['POST','PATCH'].includes(req.method)&&!['member-registration','manager-registration'].includes(action)){const body=await req.clone().json();if(body.email!==undefined){try{normalizeEmail(body.email);}catch{return fail('Enter a valid email address',400);}}}
  let sql=database();
  if(action.startsWith('member-otp-'))return await memberPhoneAuthApi(action.slice(7),req,sql);
@@ -123,7 +125,7 @@ try {
  if(action==='employee-details')return await employeeDetails(req,u,sql);
  if(action==='member-queries')return memberQueriesApi(req,u,sql);
  if(action==='membership-addons')return membershipAddonsApi(req,u,sql);
- if(action==='membership-renew'){const result=await advanceRenewal(req,u,sql);if(result.status===201){after(()=>notifyBiometricWorker());const payment=await result.clone().json();after(async()=>{try{await sendPaymentPass(sql,u,{paymentId:payment.id});}catch{console.error('Automatic renewal WhatsApp delivery failed');}});}return result;}
+ if(action==='membership-renew'){const result=await advanceRenewal(req,u,sql);if(result.status===201){after(()=>notifyBiometricWorker());const payment=await result.clone().json();after(async()=>{try{await sendPaymentPass(sql,u,{paymentId:payment.id});}catch{console.error('Automatic renewal Messaging delivery failed');}});}return result;}
  if(action==='member-groups')return memberGroupsApi(req,u,sql);
  if(action==='lead-followups')return leadFollowupsApi(req,u,sql);
  if(action==='leads')return leadsApi(req,u,sql);
@@ -156,7 +158,7 @@ try {
  if(action==='member-time-calendar')return await gymTimeCalendar(req,u,sql);
  if(action==='gym-time-report')return await gymTimeReport(req,u,sql);
  if(action==='attendance')return await attendanceApi(req,u,sql);
- if(['memberships','membership-payments'].includes(action)){const result=await membershipApi(action,req,u,sql);if(action==='membership-payments'&&req.method==='POST'&&result.status===201){const payment=await result.clone().json();after(async()=>{try{await sendPaymentPass(sql,u,{paymentId:payment.id});}catch{console.error('Automatic payment WhatsApp delivery failed');}});}return result;}
+ if(['memberships','membership-payments'].includes(action)){const result=await membershipApi(action,req,u,sql);if(action==='membership-payments'&&req.method==='POST'&&result.status===201){const payment=await result.clone().json();after(async()=>{try{await sendPaymentPass(sql,u,{paymentId:payment.id});}catch{console.error('Automatic payment Messaging delivery failed');}});}return result;}
  if(action==='support'&&req.method==='GET')return response(await supportContact(sql));
  if(action==='gym-subscription'&&req.method==='GET'){
   if(!['superadmin','admin'].includes(u.role))return fail('Admin access required',403);
@@ -176,14 +178,14 @@ try {
   if(attempt.attempts>30)return fail('Too many attempts. Try again later.',429);
   await sql`DELETE FROM login_attempts WHERE key=${key}`;
   const configuration=whatsappConfiguration();
-  if(!configuration||configuration.provider!=='wapmonkey')return fail('Configure WAPMONKEY_API_KEY, WAPMONKEY_DEVICE_TOKEN and APP_URL in Vercel',503);
+  if(!configuration||configuration.provider!=='wapmonkey')return fail('Direct messaging is not configured. Use email verification.',503);
   if(typeof b.requestKey!=='string'||!/^[a-zA-Z0-9-]{16,80}$/.test(b.requestKey))return fail('Invalid send request',400);
   const sendKey=tokenHash('credential-send:'+u.id+':'+b.requestKey);
   const claimed=await sql`INSERT INTO login_attempts(key,attempts) VALUES(${sendKey},1) ON CONFLICT(key) DO NOTHING RETURNING key`;
-  if(!claimed.length)return fail('This send request is already recorded. Check WapMonkey before sending again.',409);
+  if(!claimed.length)return fail('This send request is already recorded. Check messaging provider before sending again.',409);
   let sent;
   try{sent=await sendWapMonkeyInvitation(publicUser(target),{configuration});}
-  catch(error){await auditCredentialDelivery(sql,u,target,error.code==='DELIVERY_UNKNOWN'?'SEND_UNKNOWN':'SEND_FAILED');return fail(error.message||'WhatsApp delivery could not be confirmed. Check WapMonkey before retrying.',502);}
+  catch(error){await auditCredentialDelivery(sql,u,target,error.code==='DELIVERY_UNKNOWN'?'SEND_UNKNOWN':'SEND_FAILED');return fail(error.message||'Messaging delivery could not be confirmed. Check messaging provider before retrying.',502);}
   await auditCredentialDelivery(sql,u,target,'SEND_ACCEPTED',sent.messageId);return response({accepted:true,messageId:sent.messageId});
  }
  if(action==='users'||action==='supervisors'&&req.method==='PATCH'){
@@ -213,7 +215,7 @@ try {
    assignedLocation=await resolveGymLocation(sql,gymAdminId,b.locationName!==undefined||b.locationId!==undefined?b:{locationId:gymAdminId===target.created_by?target.location_id:null});
   }
   if(b.password!==undefined&&typeof b.password!=='string')return fail('Invalid password',400);
-  if(target.role!=='superadmin'&&b.password)return fail('Users set their own password through WhatsApp verification',400);
+  if(target.role!=='superadmin'&&b.password)return fail('Users set their own password through email verification',400);
   const password=target.role==='superadmin'&&b.password?await hashPassword(b.password):null;
   const gymLogo=target.role==='admin'&&b.gymLogo!==undefined?await normalizeMemberPicture(b.gymLogo):null;
   if(target.role==='admin'&&!gymLogo)return fail('Upload a organization logo',400);
@@ -338,7 +340,7 @@ try {
    if(/trainer/i.test(b.addonName||'')&&!b.trainerId)return fail('Select a trainer from this location',400);
    const created=await createRegisteredMember(sql,{actorId:u.id,gymId,m,location,picture,b,token:tokenHash(b.registrationToken),...charge});
    if(!created)return fail('Plan, add-on price or registration changed. Reopen Add Member.',400);
-   after(async()=>{try{await sendPaymentPass(sql,u,{memberId:created.id});}catch{console.error('Automatic registration WhatsApp delivery failed');}});
+   after(async()=>{try{await sendPaymentPass(sql,u,{memberId:created.id});}catch{console.error('Automatic registration Messaging delivery failed');}});
    return response({memberId:created.public_id,registrationNo:created.public_id},201);
   }
  }
