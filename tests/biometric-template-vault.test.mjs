@@ -7,6 +7,11 @@ import {templateSnapshot,sealTemplate,openTemplate,vaultContext,snapshotDigest} 
 import {startTemplateWorker} from '../scripts/biometric-template-worker.mjs';
 const snapshot={format:'zk-finger-vx10',serial:'TEST',pin:'ME-TEST-01',profile:{name:'Test Person',password:'',card:'0',privilege:0,enabled:true},fingers:[{index:1,flag:1,length:4,template:'dGVzdA=='}]};
 const job={id:1,serial:'TEST',pin:snapshot.pin,operation:'remove',leaseToken:'b'.repeat(64),backupSaved:false};
+test('cloud queue drains the next transfer immediately without waiting for the periodic timer',async()=>{
+ const folder=mkdtempSync(join(tmpdir(),'worker-drain-')),configPath=join(folder,'config.json');writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'TEST',token:'a'.repeat(64),deviceAdms:{enabled:true}}));let claims=0,completed=0;
+ const worker=startTemplateWorker({serial:'TEST',configPath,interval:999999,drain:true,sdk:async()=>({ok:true,restored:true}),fetcher:async(url,options)=>{const body=JSON.parse(options.body);if(body.action==='claim'){claims++;return Response.json({job:claims<=2?{...job,id:claims,operation:'restore',snapshot}:null});}if(body.action==='complete'){completed++;return Response.json({completed:true});}return Response.json({renewed:true});}});
+ try{await worker.sync();for(let i=0;i<50&&claims<3;i++)await new Promise(resolve=>setTimeout(resolve,5));assert.equal(completed,2);assert.equal(claims,3);}finally{worker.stop();rmSync(folder,{recursive:true,force:true});}
+});
 test('template backup is authenticated encrypted hexadecimal text and round-trips under its own account context',()=>{
  const key=Buffer.alloc(32,7),context=vaultContext({admin_id:8,device_id:4,pin:snapshot.pin,subject_kind:'member',subject_id:42}),normalized=templateSnapshot(snapshot,snapshot);
  const encoded=sealTemplate(normalized,context,key);assert.match(encoded,/^[a-f0-9]+$/);assert.ok(!encoded.includes(snapshot.fingers[0].template));

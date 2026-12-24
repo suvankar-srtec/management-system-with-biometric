@@ -5,9 +5,9 @@ import styles from './CompanyDevices.module.css';
 export default function ManualDeviceSync({adminId,onClose}){
  const [data,setData]=useState({devices:[],people:[],transfers:[]}),[source,setSource]=useState(''),[target,setTarget]=useState(''),[selected,setSelected]=useState([]),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
  const endpoint='biometric-manual-sync'+(adminId?'?adminId='+adminId:'');
- useEffect(()=>{let active=true;const controller=new AbortController();setLoading(true);
-  const load=()=>requestApi(endpoint+(endpoint.includes('?')?'&':'?')+'source='+source,'GET',undefined,{signal:controller.signal,silent:true}).then(result=>{if(active){setData(result);setLoading(false);}}).catch(error=>{if(active&&!controller.signal.aborted){setError(error.message);setLoading(false);}});
-  load();const timer=setInterval(()=>{if(document.visibilityState==='visible')load();},5000);return()=>{active=false;controller.abort();clearInterval(timer);};
+ useEffect(()=>{let active=true,pending=false;const controller=new AbortController();setLoading(true);
+  const load=()=>{if(pending)return;pending=true;return requestApi(endpoint+(endpoint.includes('?')?'&':'?')+'source='+source,'GET',undefined,{signal:controller.signal,silent:true}).then(result=>{if(active){setData(result);setLoading(false);setError('');}}).catch(error=>{if(active&&!controller.signal.aborted){setError(error.message);setLoading(false);}}).finally(()=>{pending=false;});};
+  load();const timer=setInterval(()=>{if(document.visibilityState==='visible')load();},2000);return()=>{active=false;controller.abort();clearInterval(timer);};
  },[endpoint,source,revision]);
  const sourceDevice=data.devices.find(device=>String(device.id)===source),destination=data.devices.find(device=>String(device.id)===target);
  function chooseSource(value){setLoading(true);setData(current=>({...current,people:[]}));setSource(value);setTarget('');setSelected([]);setNotice('');setError('');}

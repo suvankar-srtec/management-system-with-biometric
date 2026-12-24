@@ -15,8 +15,8 @@ export default function TodayAttendanceDialog({status,onClose}){
   let pending=false;const refresh=()=>{if(pending||document.hidden)return;pending=true;return requestApi('today-attendance?status='+sheet,'GET',undefined,{signal:controller.signal,silent:true})
    .then(value=>{if(active){setData(value);setError('');}})
    .catch(e=>{if(active&&!isSilentCancellation(e))setError(e.message);}).finally(()=>{pending=false;});};
-  void refresh();const timer=setInterval(refresh,15000);document.addEventListener('visibilitychange',refresh);
-  return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);controller.abort();};
+  void refresh();const timer=setInterval(refresh,15000);document.addEventListener('visibilitychange',refresh);window.addEventListener('gym-data-changed',refresh);
+  return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('gym-data-changed',refresh);controller.abort();};
  },[sheet,retry]);
  const current=data?.status===sheet?data:null;
  return createPortal(

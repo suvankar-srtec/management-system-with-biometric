@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAdmsTransport} from '../scripts/biometric-adms-transport.mjs';
 const snapshot={format:'zk-finger-vx10',serial:'TEST',pin:'ME-TEST-01',profile:{name:'Test Person',password:'',card:'0',privilege:0,enabled:true},fingers:[{index:1,flag:1,length:4,template:'dGVz'}]};
+test('source profile and fingerprints are queried in one device poll while retaining independent acknowledgements',async()=>{
+ const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500});
+ try{const exported=transport.invoke({action:'export',serial:'TEST',pin:snapshot.pin});const batch=transport.next();assert.match(batch,/DATA QUERY USERINFO/);assert.match(batch,/DATA QUERY FINGERTMP/);let resolved=false;exported.then(()=>{resolved=true;});
+  const commands=batch.trim().split('\n').map(line=>Number(/^C:(\d+):/.exec(line)[1]));
+  transport.observe('USER PIN=ME-TEST-01\tName=Test Person\tPri=0\tPasswd=\tCard=0','OPERLOG');transport.observe('FP PIN=ME-TEST-01\tFID=1\tValid=1\tSize=4\tTMP=dGVz','OPERLOG');
+  transport.acknowledge(commands[0],0,'DATA');await new Promise(resolve=>setTimeout(resolve,6));assert.equal(resolved,false);transport.acknowledge(commands[1],0,'DATA');assert.equal((await exported).snapshot.fingers.length,1);
+ }finally{transport.stop();}
+});
 function device(transport,{present=false,reject=false,alterReadback=false,ignoreDelete=false}={}){
  let user=present,fp=present;const writes=[],queries=[];
  const timer=setInterval(()=>{const batch=transport.next();if(!batch)return;for(const line of batch.trimEnd().split('\n')){
@@ -51,13 +59,13 @@ test('changed fingerprints are never deleted using a different saved snapshot',a
 
 test('a fresh same-transport export avoids duplicate reads but still verifies deletion',async()=>{
  const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500}),emulator=device(transport,{present:true});
- try{const result=await transport.invoke({action:'export',serial:'TEST',pin:snapshot.pin});assert.match(result.removalReceipt,/^[a-f0-9]{64}$/);await transport.invoke({action:'remove',serial:'TEST',pin:snapshot.pin,snapshot,removalReceipt:result.removalReceipt});assert.equal(emulator.queries.length,3);assert.deepEqual(emulator.writes,['delete']);}finally{emulator.stop();}
+ try{const result=await transport.invoke({action:'export',serial:'TEST',pin:snapshot.pin});assert.match(result.removalReceipt,/^[a-f0-9]{64}$/);await transport.invoke({action:'remove',serial:'TEST',pin:snapshot.pin,snapshot,removalReceipt:result.removalReceipt});assert.equal(emulator.queries.length,4);assert.deepEqual(emulator.writes,['delete']);}finally{emulator.stop();}
 });
 
 test('expired, foreign and invalidated export receipts force fresh reads before deletion',async()=>{
  for(const mode of ['expired','foreign','notification','cancelled']){
   let time=1000;const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500,now:()=>time}),emulator=device(transport,{present:true});
-  try{const result=await transport.invoke({action:'export',serial:'TEST',pin:snapshot.pin});if(mode==='expired')time+=5001;if(mode==='notification')transport.observe('USER PIN=ME-TEST-01','OPERLOG');if(mode==='cancelled')transport.cancel();await transport.invoke({action:'remove',serial:'TEST',pin:snapshot.pin,snapshot,removalReceipt:mode==='foreign'?'0'.repeat(64):result.removalReceipt});assert.equal(emulator.queries.length,5,mode);}finally{emulator.stop();}
+  try{const result=await transport.invoke({action:'export',serial:'TEST',pin:snapshot.pin});if(mode==='expired')time+=5001;if(mode==='notification')transport.observe('USER PIN=ME-TEST-01','OPERLOG');if(mode==='cancelled')transport.cancel();await transport.invoke({action:'remove',serial:'TEST',pin:snapshot.pin,snapshot,removalReceipt:mode==='foreign'?'0'.repeat(64):result.removalReceipt});assert.equal(emulator.queries.length,6,mode);}finally{emulator.stop();}
  }
 });
 

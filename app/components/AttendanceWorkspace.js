@@ -17,10 +17,10 @@ export default function AttendanceWorkspace({searchQuery=''}) {
    finally{pending=false;if(current)setLoading(false);}
   }
   refresh();const refreshVisible=()=>{if(!document.hidden)refresh(true);};
-  const timer=setInterval(refreshVisible,10000);window.addEventListener('focus',refreshVisible);document.addEventListener('visibilitychange',refreshVisible);
+  const timer=setInterval(refreshVisible,10000);window.addEventListener('focus',refreshVisible);window.addEventListener('gym-data-changed',refreshVisible);document.addEventListener('visibilitychange',refreshVisible);
   const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('gym-attendance-updates'):null;
   if(channel)channel.onmessage=refreshVisible;
-  return()=>{current=false;clearInterval(timer);channel?.close();window.removeEventListener('focus',refreshVisible);document.removeEventListener('visibilitychange',refreshVisible);};
+  return()=>{current=false;clearInterval(timer);channel?.close();window.removeEventListener('focus',refreshVisible);window.removeEventListener('gym-data-changed',refreshVisible);document.removeEventListener('visibilitychange',refreshVisible);};
  },[]);
  const visible=records.filter(row=>matchesUserSearch(row,searchQuery));
  return <section className="attendance-workspace">{error&&<MessageNotice>{error}</MessageNotice>}{loading&&<div className="loading">Loading...</div>}<div data-card-surface="" className="panel tablewrap"><ResponsiveTable><thead><tr><th>Date</th><th>Registration No</th><th>Name</th><th>Phone</th><th>Membership</th><th>Attendance</th></tr></thead><tbody>{visible.map(row=><tr key={row.id}><td>{row.attended_on}</td><td>{row.memberId}</td><td>{row.name}</td><td>{row.phone}</td><td>{row.plan}</td><td><span className={`attendance-pill ${row.status==='Present'?'attendance-present':'attendance-absent'}`}>{row.status}</span></td></tr>)}</tbody></ResponsiveTable></div>{!visible.length&&!loading&&<div className="empty">No matching members</div>}</section>;

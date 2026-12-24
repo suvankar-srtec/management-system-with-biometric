@@ -6,7 +6,7 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
  const commands=new Map();
  const status=phase=>onStatus({phase,pin:operation?.pin});
  function finish(error){if(!operation)return;const current=operation;operation=null;clearTimeout(current.timer);clearTimeout(current.quietTimer);commands.clear();if(error)current.reject(error);else current.resolve(current.records);}
- function settled(){if(!operation||[...commands.values()].some(command=>command.code===null))return;clearTimeout(operation.quietTimer);operation.quietTimer=setTimeout(()=>finish(),[...commands.values()].every(command=>command.text.startsWith('DATA DELETE '))?0:quiet);}
+ function settled(){if(!operation||[...commands.values()].some(command=>command.code===null))return;clearTimeout(operation.quietTimer);operation.quietTimer=setTimeout(()=>finish(),[...commands.values()].every(command=>!command.text.startsWith('DATA QUERY '))?0:quiet);}
  function run(pin,texts){
   if(closed||operation)return Promise.reject(Error('ADMS_TRANSPORT_BUSY'));
   return new Promise((resolve,reject)=>{
@@ -18,11 +18,11 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
  const fields=line=>Object.fromEntries([...line.matchAll(/(?:^|\s)([A-Za-z][A-Za-z0-9]*)=([^\t\r\n]*)/g)].map(match=>[match[1].toLowerCase(),match[2]]));
  async function exported(pin){
   status('querying-device');
-  const records=await run(pin,[`DATA QUERY USERINFO PIN=${pin}`]);
+  const records=await run(pin,[`DATA QUERY USERINFO PIN=${pin}`,`DATA QUERY FINGERTMP PIN=${pin}`]);
   const users=records.filter(row=>row.type==='user');
-  if(users.length===0)return {ok:true,exists:false,snapshot:null};
+  if(users.length===0){if(records.some(row=>row.type==='finger'))throw Error('ADMS_USER_QUERY_INCONSISTENT');return {ok:true,exists:false,snapshot:null};}
   if(users.length!==1)throw Error('ADMS_USER_QUERY_INCONSISTENT');
-  const fingers=(await run(pin,[`DATA QUERY FINGERTMP PIN=${pin}`])).filter(row=>row.type==='finger');
+  const fingers=records.filter(row=>row.type==='finger');
   const u=users[0].fields,privilege=Number(u.pri??u.privilege);
   if(privilege!==0)throw Error('PRIVILEGED_DEVICE_USER');
   const card=u.card||'0';if(!/^\d{1,32}$/.test(card))throw Error('UNSUPPORTED_DEVICE_CARD');

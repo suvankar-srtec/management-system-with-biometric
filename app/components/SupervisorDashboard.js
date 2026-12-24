@@ -33,9 +33,9 @@ export default function SupervisorDashboard({user,onSignOut,error}){
    catch(error){if(current)setLoadError(error.message);}
    finally{pending=false;if(current)setLoading(false);}
   }
-  refresh();const timer=setInterval(refresh,10000);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
+  refresh();const timer=setInterval(refresh,10000);window.addEventListener('focus',refresh);window.addEventListener('gym-data-changed',refresh);document.addEventListener('visibilitychange',refresh);
   const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('gym-attendance-updates'):null;if(channel)channel.onmessage=refresh;
-  return()=>{current=false;clearInterval(timer);channel?.close();window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
+  return()=>{current=false;clearInterval(timer);channel?.close();window.removeEventListener('focus',refresh);window.removeEventListener('gym-data-changed',refresh);document.removeEventListener('visibilitychange',refresh);};
  },[view,refreshKey]);
  const present=records.filter(record=>record.status==='Present');
  useDashboardBack(view!=='dashboard',()=>{setView('dashboard');});

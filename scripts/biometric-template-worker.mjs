@@ -16,7 +16,7 @@ export function runTemplateSdk(input,{spawnSdk=spawn}={}){
   child.stdin.end(JSON.stringify(input));
  });
 }
-export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fetch,sdk=runTemplateSdk,cancelSdk=()=>{}}){
+export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fetch,sdk=runTemplateSdk,cancelSdk=()=>{},drain=false}){
  let busy=false,stopped=false,lastRun=null,lastError=null,configured=false,rerun=false;
  async function sync(){
   if(stopped)return;if(busy){rerun=true;return;}busy=true;let job,send,heartbeat,renewing=false,leaseLost=false;
@@ -64,7 +64,7 @@ export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fe
     if((await send({...base,action:'complete',verified:true,digest:snapshotDigest(snapshot)})).completed!==true)throw Error('DEVICE_RESULT_NOT_CONFIRMED');
     if(adms)console.info('Cloud fingerprint restoration complete',{id:job.id,pin:job.pin});
    }
-   lastRun=new Date().toISOString();lastError=null;
+   lastRun=new Date().toISOString();lastError=null;rerun=drain||rerun;
   }catch(error){lastError=/^[A-Z_]{1,40}$/.test(error.message)?error.message:'LIFECYCLE_UNAVAILABLE';if(job&&send)try{await send({action:'failed',id:job.id,leaseToken:job.leaseToken,code:lastError});}catch{}}
   finally{clearInterval(heartbeat);busy=false;if(rerun&&!stopped){rerun=false;queueMicrotask(()=>void sync());}}
  }

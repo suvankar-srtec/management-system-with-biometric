@@ -177,3 +177,10 @@ Delete does not itself factory-reset the reader or erase attendance history.
 Trial services can stop when their credit or time allowance ends. Before stopping
 the service or removing its volume, verify all acknowledged events reached the
 cloud database and return the terminal to a working receiver if needed.
+
+## Faster company updates and copies
+
+The authenticated company-sync endpoint supplies only a company-scoped opaque revision and a fresh public profile. Visible clients check every five seconds and refresh subscribed workspace, attendance and payment views only after a change. Existing API authorization still scopes each account and branch. Biometric attendance uploads immediately after durable local storage instead of waiting for the periodic batch.
+
+Cloud copies batch profile and fingerprint queries in one device poll. Write acknowledgements do not need a query-settling pause; query responses retain their settling window. Each restoration still requires exact read-back. Successful cloud workers immediately claim the next queued job and stop draining on an empty queue or failure. Offline readers and device ADMS polling can still delay completion.
+

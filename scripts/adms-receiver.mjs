@@ -21,7 +21,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  const insert=db.prepare('INSERT OR IGNORE INTO punches(serial,pin,device_time,status,verify,workcode) VALUES(?,?,?,?,?,?)');
  let lastContact=null;
  const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval,deviceContact:()=>lastContact});
- const lifecycle=startTemplateWorker({serial,configPath,fetcher:cloudFetcher,interval:admsTransport?5000:cloudInterval,...(admsTransport?{sdk:input=>admsTransport.invoke(input),cancelSdk:()=>admsTransport.cancel()}:{})});
+ const lifecycle=startTemplateWorker({serial,configPath,fetcher:cloudFetcher,interval:admsTransport?5000:cloudInterval,...(admsTransport?{sdk:input=>admsTransport.invoke(input),cancelSdk:()=>admsTransport.cancel(),drain:true}:{})});
  const probe=probePath?enrollmentProbe(probePath,serial):null;
  const server=http.createServer(async(req,res)=>{
   const send=(status,text)=>{res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});res.end(text);};
@@ -109,6 +109,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    try {for(const row of rows)insert.run(...row);db.exec('COMMIT');}
    catch(error){db.exec('ROLLBACK');throw error;}
    console.info('ADMS attendance stored locally',{records:rows.length});
+   void cloud.sync();
    return send(200,`OK: ${rows.length}`);
   } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
  });

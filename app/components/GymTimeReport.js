@@ -27,8 +27,8 @@ export default function GymTimeReport({user}){
   const timer=setInterval(refresh,30000);
   const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('gym-attendance-updates'):null;
   if(channel)channel.onmessage=refresh;
-  window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
-  return()=>{active=false;clearInterval(timer);channel?.close();window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
+  window.addEventListener('focus',refresh);window.addEventListener('gym-data-changed',refresh);document.addEventListener('visibilitychange',refresh);
+  return()=>{active=false;clearInterval(timer);channel?.close();window.removeEventListener('focus',refresh);window.removeEventListener('gym-data-changed',refresh);document.removeEventListener('visibilitychange',refresh);};
  },[range]);
  const filtered=rows.filter(row=>matchesUserSearch(row,query)&&(!roles.length||roles.includes(row.role)));
  const daysPresent=new Set(filtered.map(row=>String(row.role||'member')+'|'+String(row.memberRecordId||row.staffRecordId||row.memberId)+'|'+row.date)).size;
