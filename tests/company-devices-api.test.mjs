@@ -13,7 +13,7 @@ test('the company device list returns every assigned device, without credentials
  assert.equal((await result.json()).devices.length,2);
 });
 test('adding a second device inserts its own record without replacing existing devices',async()=>{
- const queries=[];const sql=(parts,...values)=>{const query=parts.join('?');if(query.startsWith('SELECT id FROM users'))return Promise.resolve([{id:8}]);if(query.startsWith('SELECT id FROM gym_locations'))return Promise.resolve([{id:3}]);return {query,values};};
+ const queries=[];const sql=(parts,...values)=>{const query=parts.join('?');if(query.includes('FROM users'))return Promise.resolve([{id:8}]);if(query.startsWith('SELECT id FROM gym_locations'))return Promise.resolve([{id:3}]);return {query,values};};
  sql.transaction=async items=>{queries.push(...items);return [[{id:2}],[]];};
  const response=await companyDevicesApi(request('POST',{name:'Side entrance',serial:'SECOND',locationId:3,enabled:true,ipAddress:'192.168.0.191'}),{role:'superadmin',id:1},sql);
  assert.equal(response.status,201);const body=await response.json();assert.equal(body.config.serial,'SECOND');assert.match(body.config.token,/^[a-f0-9]{64}$/);assert.match(queries[0].query,/INSERT INTO biometric_devices/);assert.doesNotMatch(queries.map(q=>q.query).join(' '),/DELETE FROM|SET serial=/);assert.ok(queries[1].values.includes('192.168.0.191'));

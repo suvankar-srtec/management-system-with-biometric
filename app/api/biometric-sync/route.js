@@ -1,4 +1,5 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
+import {attendanceEnabled} from '../../../lib/organization-access.mjs';
 import {database} from '../../../lib/db';
 import {boundedJson,validatePunch} from '../../../lib/biometric-events.mjs';
 import {validateNameResults,syncDeviceNames} from '../../../lib/biometric-name-sync.mjs';
@@ -13,10 +14,10 @@ export async function POST(request){
   const serial=request.headers.get('x-device-serial');
   if(!token||!serial||!/^[A-Za-z0-9_-]{1,64}$/.test(serial))return reply({error:'Device credentials required'},401);
   const sql=database();
-  const [device]=await sql`SELECT d.*,gym_subscription_active(d.admin_id) AND gym_account_enabled(d.admin_id) AS allowed FROM biometric_devices d WHERE serial=${serial} AND enabled=TRUE AND released_at IS NULL`;
+  const [device]=await sql`SELECT d.*,(SELECT organization_access FROM users WHERE id=d.admin_id) AS organization_access,gym_subscription_active(d.admin_id) AND gym_account_enabled(d.admin_id) AS allowed FROM biometric_devices d WHERE serial=${serial} AND enabled=TRUE AND released_at IS NULL`;
   const digest=createHash('sha256').update(token).digest('hex');
   if(!device||!timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(device.token_hash,'hex')))return reply({error:'Invalid device credentials'},401);
-  if(!device.allowed)return reply({error:'Organization access is disabled'},403);
+  if(!device.allowed||!attendanceEnabled({...device,role:'admin'},'biometric'))return reply({error:'Organization access is disabled'},403);
   let body,events,commandResults,enrollmentResults;
   try{body=await boundedJson(request);if(!Array.isArray(body.events)||body.events.length>100)throw new Error('Send at most 100 events');events=body.events.map(validatePunch);commandResults=validateNameResults(body.commandResults);enrollmentResults=validateEnrollmentResults(body.enrollmentResults);if(body.enrollmentClaim!==undefined&&(!Number.isInteger(body.enrollmentClaim)||body.enrollmentClaim<1000000000||body.enrollmentClaim>1899999999))throw Error('Invalid enrollment claim');}catch(error){return reply({error:error.message},400);}
   if(body.enrollmentClaim!==undefined)return reply({enrollmentCommand:await claimRemoteEnrollment(sql,device,body.enrollmentClaim)});

@@ -15,3 +15,12 @@ test('invalid optional biometric setup does not create an admin or subscription'
  const f=fixture();const response=await f.run({...body,biometricSetup:JSON.stringify({mode:'new',name:'Device',serial:'invalid serial',enabled:true,locationName:'Branch'})});
  assert.equal(response.status,400);assert.equal(f.writes.length,0);
 });
+
+test('QR-only admin creation preserves the allocation and refuses contradictory device setup',async()=>{
+ const organizationAccess={...access.defaultOrganizationAccess(),attendance:{qr:true,biometric:false}};
+ const f=fixture(),response=await f.run({...body,organizationAccess});
+ assert.equal(response.status,201);
+ assert.deepEqual((await response.json()).organizationAccess.attendance,organizationAccess.attendance);
+ const rejected=fixture(),result=await rejected.run({...body,organizationAccess,biometricSetup:{mode:'new',name:'Reader',serial:'TEST',enabled:true,locationName:'Branch'}});
+ assert.equal(result.status,400);assert.equal(rejected.writes.length,0);
+});

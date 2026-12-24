@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {biometricAdminApi} from '../lib/biometric-admin-api.js';
 const post=body=>new Request('https://app.example/api/biometric-admin',{method:'POST',headers:{'Content-Type':'application/json','Origin':'https://app.example'},body:JSON.stringify(body)});
 test('device registration enables remote enrollment without a separate setup step',async()=>{
- const response=await biometricAdminApi(post({action:'create',adminId:8,locationId:3,serial:'TEST',name:'Test'}),{id:1,role:'superadmin'},async parts=>{const query=parts.join('?');assert.match(query,/receiver_config_ciphertext,remote_enrollment_enabled\)/);assert.match(query,/TRUE FROM users/);return [{id:4,serial:'TEST'}];});assert.equal(response.status,201);
+ const response=await biometricAdminApi(post({action:'create',adminId:8,locationId:3,serial:'TEST',name:'Test'}),{id:1,role:'superadmin'},async parts=>{const query=parts.join('?');if(query.startsWith('SELECT organization_access'))return [{organization_access:null}];assert.match(query,/receiver_config_ciphertext,remote_enrollment_enabled\)/);assert.match(query,/TRUE FROM users/);return [{id:4,serial:'TEST'}];});assert.equal(response.status,201);
 });
 test('members, managers and staff cannot manage devices',async()=>{
  for(const role of ['admin','member','manager','supervisor'])assert.equal((await biometricAdminApi(post({action:'create'}),{id:8,role},()=>{throw new Error('Must not query');})).status,403);
