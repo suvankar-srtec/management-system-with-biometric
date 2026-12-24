@@ -2,6 +2,7 @@
 import OrganizationAccessFields from './OrganizationAccessFields';
 import CompanyDevices from './CompanyDevices';
 import OrganizationThemePicker from './OrganizationThemePicker';
+import {companyColorScheme} from '../../lib/organization-color-schemes.mjs';
 import {companyTheme} from '../../lib/organization-theme-options.mjs';
 import {defaultOrganizationAccess} from '../../lib/organization-access.mjs';
 import EmployeeForm from './EmployeeForm';
@@ -17,7 +18,7 @@ import { requestApi } from '../../lib/api-client.mjs';
 function AccountEditor({user,viewer={},gyms=[],endpoint='users',lockLocation=false,onSaved,onCancel}) {
  const canManageBiometric=viewer.role==='superadmin';
  const [section,setSection]=useState('admin'),[access,setAccess]=useState(()=>user.organizationAccess||defaultOrganizationAccess());
- const [logo,setLogo]=useState(user.gymLogo||''),[theme,setTheme]=useState(()=>companyTheme(user.gymTheme?{theme:user.gymTheme}:user.organizationAccess)),[companyName,setCompanyName]=useState(user.gymName||'');
+ const [logo,setLogo]=useState(user.gymLogo||''),[theme,setTheme]=useState(()=>companyColorScheme(companyTheme(user.gymTheme?{theme:user.gymTheme}:user.organizationAccess))),[companyName,setCompanyName]=useState(user.gymName||'');
  const [subscription,setSubscription]=useState(null),[planError,setPlanError]=useState('');
  useEffect(()=>{if(user.role!=='admin')return;let active=true;requestApi('gym-subscription?adminId='+user.id).then(plan=>{if(active)setSubscription(plan);}).catch(error=>{if(active)setPlanError(error.message);});return()=>{active=false;};},[user.id,user.role]);
  const [gymId,setGymId]=useState(String(user.gymId||''));

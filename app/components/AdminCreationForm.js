@@ -10,7 +10,7 @@ import OrganizationThemePicker from './OrganizationThemePicker';
 const steps=['Plan Creation','Roles & Features','Admin Creation','Biometric Device','Theme'];
 export default function AdminCreationForm({busy,error,onSubmit,onCancel}){
  const [step,setStep]=useState(0),[access,setAccess]=useState(defaultOrganizationAccess),[biometric,setBiometric]=useState(null);
- const [logo,setLogo]=useState(''),[theme,setTheme]=useState('neumorphism'),[companyName,setCompanyName]=useState('');
+ const [logo,setLogo]=useState(''),[theme,setTheme]=useState('default'),[companyName,setCompanyName]=useState('');
  function go(next,form){
   if(next>step){
    if(step===3&&biometric&&!biometric.serial)return;
