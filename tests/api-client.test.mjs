@@ -1,4 +1,8 @@
 import {isSilentCancellation} from '../lib/silent-notices.mjs';
+test('foreground writes have a timeout and always release the loading counter on failure',async()=>{
+ const {pendingLoading}=await import('../lib/loading-state.mjs'),saved=globalThis.window;globalThis.window={dispatchEvent(){}};
+ try{await assert.rejects(requestApi('login','POST',{userId:'fixture',password:'fixture'},{fetcher:async(url,options)=>{assert.ok(options.signal instanceof AbortSignal);throw Object.assign(new Error('timed out'),{name:'TimeoutError'});}}),error=>error.code==='REQUEST_TIMEOUT');assert.equal(pendingLoading(),0);}finally{if(saved===undefined)delete globalThis.window;else globalThis.window=saved;}
+});
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {requestApi,clearApiReadCache,cancelScreenReads} from '../lib/api-client.mjs';
