@@ -115,3 +115,29 @@
    white-space:normal!important;
  }
 }
+
+/* Compact authentication layout keeps the complete form and recovery link visible. */
+.login-page{flex-direction:column;gap:16px;padding:18px 20px;overflow:visible}
+.login-page .login-panel{width:100%;max-width:440px;border-radius:20px}
+.login-page .login-panel-header{padding:19px 26px 17px;gap:6px;border-radius:20px 20px 0 0}
+.login-page .login-panel-header .system-title{margin:0;font-family:inherit!important;font-size:20px!important;font-weight:750;line-height:1.25;letter-spacing:-.45px;text-wrap:balance}
+.login-page .system-title>span,.login-page .system-title>span:first-child{font-size:inherit!important;line-height:inherit;white-space:normal}
+.login-page .login-brand-caption{font-size:12px;line-height:1.45}
+.login-page .login-form{padding:21px 26px 17px}
+.login-page .auth-intro{margin-bottom:15px}
+.login-page .auth-intro h2{font-size:22px;margin-bottom:4px}
+.login-page .auth-intro p{font-size:13px;line-height:1.5}
+.login-page .login-methods{margin-bottom:16px}
+[data-gym-theme] .login-page .login-methods button{min-height:40px}
+.login-page .auth-field{margin-top:14px}
+.login-page .auth-field label{margin-bottom:6px}
+.login-page .login-form input{height:46px}
+.login-page .login-form .country-picker summary{height:46px;min-height:46px}
+.login-page .login-form .password-toggle{top:5px}
+[data-gym-theme] .login-page .login-form .login-submit{height:46px;margin-top:18px}
+.login-page .login-links{margin-top:9px}
+[data-gym-theme] .login-page .login-links button{min-height:32px;font-size:13px}
+.login-page .login-footer{position:static;box-sizing:border-box;width:min(440px,100%);padding:0 4px;margin:0;min-height:16px;font-size:11px;color:#64748b}
+.login-page .country-menu{max-height:230px;overflow:auto}
+@media(max-width:600px){.login-page{padding:16px;gap:14px}.login-page .login-panel-header{padding:18px 20px 16px}.login-page .login-form{padding:20px}.login-page.native-login-page .login-panel-header{padding:18px 20px 16px!important}.login-page.native-login-page .login-panel-header .system-title{font-size:23px!important;line-height:1.25!important}}
+@media(max-height:560px){.login-page{justify-content:flex-start;padding-top:12px;padding-bottom:12px}.login-page .login-panel-header{padding-top:14px;padding-bottom:12px}.login-page .login-form{padding-top:16px;padding-bottom:12px}}
