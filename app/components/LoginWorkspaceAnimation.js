@@ -13,7 +13,7 @@ export default function LoginWorkspaceAnimation(){
    <div className={styles.halo}/><div className={styles.dots}/>
    <svg className={styles.connections} viewBox="0 0 600 500" fill="none"><path d="M95 300H140Q165 300 165 275V230H245M480 365H430Q405 365 405 340V290H350"/><path className={styles.flow} d="M95 300H140Q165 300 165 275V230H245M480 365H430Q405 365 405 340V290H350"/></svg>
    <div className={styles.workspace}>
-    <header><span className={styles.appIcon}><Icon name="grid"/></span><div><strong>Membership workspace</strong><small>Members · Attendance · Payments</small></div><span className={styles.statusDot}/></header>
+    <header><span className={styles.appIcon}><Icon name="grid"/></span><div><strong className={styles.workspaceTitle}>Membership workspace</strong><small>Members · Attendance · Payments</small></div><span className={styles.statusDot}/></header>
     <div className={styles.workspaceBody}>
      <nav><Icon name="grid"/><Icon name="users"/><Icon name="calendar"/><Icon name="card"/><Icon name="chart"/></nav>
      <div className={styles.content}>
