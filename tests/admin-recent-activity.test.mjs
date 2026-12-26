@@ -5,6 +5,31 @@ test('recent activity is scoped to the gym and limits scans to ten rows',async()
  let count=0;const sql=async(strings,...values)=>{count++;const query=strings.join('?');if(query.includes('gym_scan_events')){assert.match(query,/LIMIT 10/);assert.deepEqual(values,[8,true,null]);return [];}if(query.includes('generate_series'))return [];if(query.includes('membership_payments')&&!query.includes('m.public_id AS')){assert.deepEqual(values,[8,true,null]);assert.match(query,/a.admin_id=/);assert.match(query,/LEFT JOIN gym_locations/);assert.match(query,/GROUP BY p.paid_on,p.method,l.id,l.name/);return [{date:'2026-11-01',method:'Cash',amount:'2000'}];}if(query.includes('m.public_id AS')){assert.deepEqual(values,[8,true,null]);assert.match(query,/m.archived_at IS NULL/);return [];}assert.equal(values[1],8);assert.match(query,/a.source IN \('qr','biometric'\)/);assert.match(query,/m.status='Active'/);assert.match(query,/m.valid_from<=\?::date/);assert.match(query,/m.valid_to>=\?::date/);return [{present:2,absent:1}];};
  const response=await adminRecentActivity(new Request('https://gym.test/api/admin-recent-activity'),{role:'admin',id:8},sql);assert.equal(response.status,200);assert.equal(count,5);assert.deepEqual(await response.json(),{scans:[],attendance:[],revenue:[{date:'2026-11-01',method:'Cash',amount:'2000'}],members:[],summary:{present:2,absent:1}});
 });
+
+test('live dashboard polls read attendance without repeating members or payment history',async()=>{
+ let calls=0;
+ const sql=async(strings,...values)=>{
+  calls++;const query=strings.join('?');
+  assert.doesNotMatch(query,/FROM membership_payments|AS "paidAmount"/);
+  if(query.includes('gym_scan_events')){assert.deepEqual(values,[8,true,null]);return [{id:'biometric-1',source:'Biometric'}];}
+  if(query.includes('generate_series'))return [{date:'2026-12-26',count:1}];
+  return [{present:1,absent:0}];
+ };
+ const response=await adminRecentActivity(new Request('https://gym.test/api/admin-recent-activity?section=live'),{role:'admin',id:8},sql);
+ assert.equal(response.status,200);assert.equal(calls,3);
+ assert.deepEqual(await response.json(),{scans:[{id:'biometric-1',source:'Biometric'}],attendance:[{date:'2026-12-26',count:1}],summary:{present:1,absent:0}});
+});
+
+test('live manager polls retain company and assigned-branch scope',async()=>{
+ const sql=async(strings,...values)=>{assert.ok(values.includes(17));assert.ok(values.includes(7));assert.ok(values.includes(false));return [];};
+ const response=await adminRecentActivity(new Request('https://gym.test/api/admin-recent-activity?section=live&adminId=99&locationId=99'),{id:30,role:'manager',created_by:17,location_id:7},sql);
+ assert.equal(response.status,200);const data=await response.json();assert.equal('members' in data,false);assert.equal('revenue' in data,false);
+});
+
+test('unknown dashboard sections are rejected before reading data',async()=>{
+ const response=await adminRecentActivity(new Request('https://gym.test/api/admin-recent-activity?section=unknown'),{role:'admin',id:8},()=>{throw Error('Must not query');});
+ assert.equal(response.status,400);
+});
 test('members, supervisors and managers cannot read gym-wide activity',async()=>{for(const role of ['member','supervisor','manager','superadmin']){const response=await adminRecentActivity(new Request('https://gym.test'),{role},()=>{throw Error('Unexpected query');});assert.equal(response.status,403);}});
 test('scan history stores outcome and assigned scope without QR secrets',async()=>{
  const sql=async(strings,...values)=>{assert.match(strings.join('?'),/INSERT INTO gym_scan_events/);assert.deepEqual(values,[8,3,11,null,null,'Rejected','Wrong gym']);return [];};await recordGymScan(sql,{created_by:8,location_id:3,id:11},{result:'Rejected',reason:'Wrong gym'});

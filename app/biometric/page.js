@@ -1,9 +1,11 @@
 'use client';
+import WorkspaceStyles from '../WorkspaceStyles';
 import {useEffect,useState} from 'react';
 import styles from './setup.module.css';
 
 function fingerprintStatus(value){const [operation,state,error]=value.split(':');if(error)return 'Needs attention';if(state!=='complete')return operation==='backup'?'Backup pending':operation==='remove'?'Removal pending':'Restoration pending';return operation==='backup'?'Backup saved':operation==='remove'?'Removed from device':'Restored to device';}
-export default function BiometricSetup(){
+export default function BiometricSetup(){return <><WorkspaceStyles/><BiometricSetupContent/></>;}
+function BiometricSetupContent(){
  const [data,setData]=useState(null),[device,setDevice]=useState(''),[gym,setGym]=useState(''),[search,setSearch]=useState('');
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[config,setConfig]=useState(null);
  useEffect(()=>{const params=new URLSearchParams(window.location.search),adminId=params.get('adminId');if(adminId&&/^\d+$/.test(adminId))setGym(adminId);},[]);

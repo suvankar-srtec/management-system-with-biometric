@@ -2,7 +2,6 @@
 import {MessageNotice,showMessage} from './MessagePopup';
 import {useEffect,useRef,useState} from 'react';
 import {requestApi} from '../../lib/api-client.mjs';
-import {loginIdentifier} from '../../lib/login-identifier.mjs';
 import LoginWorkspaceAnimation from './LoginWorkspaceAnimation';
 
 function Secret({name,label,autoComplete='new-password'}){
@@ -23,7 +22,7 @@ export default function LoginPanel({onSignIn,error,onClearError,busy:signingIn})
   const form=Object.fromEntries(new FormData(event.currentTarget));setLocalError('');setNotice('');onClearError?.();setBusy(true);
   try{
    if(mode==='login'||mode==='setup'){
-    const contact=loginIdentifier(form.identifier,{recovery:mode==='setup'});if(mode==='setup'&&!contact.email)throw Error('Enter your registered email address to reset your password.');const data={...contact,...(needsUserId?{userId:form.userId}:{}),...(mode==='login'?{password:form.password}:{channel:'email'})};
+    const {loginIdentifier}=await import('../../lib/login-identifier.mjs');const contact=loginIdentifier(form.identifier,{recovery:mode==='setup'});if(mode==='setup'&&!contact.email)throw Error('Enter your registered email address to reset your password.');const data={...contact,...(needsUserId?{userId:form.userId}:{}),...(mode==='login'?{password:form.password}:{channel:'email'})};
     if(mode==='login')await onSignIn(data);else await requestCode(data);
    }else if(mode==='otp'){const result=await requestApi('otp-verify','POST',{challengeId:challenge,code:form.code});setResetToken(result.resetToken);setMode('password');}
    else{await requestApi('otp-set-password','POST',{challengeId:challenge,resetToken,password:form.password,confirmPassword:form.confirmPassword});change('login');setNotice('Password saved. You can sign in now.');}

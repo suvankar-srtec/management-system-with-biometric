@@ -4,6 +4,29 @@ import {isSilentCancellation} from '../../lib/silent-notices.mjs';
 import {requestApi} from '../../lib/api-client.mjs';
 export default function useAdminActivity(enabled){
  const [data,setData]=useState({scans:[],summary:null}),[loading,setLoading]=useState(true),[error,setError]=useState('');
- useEffect(()=>{if(!enabled)return;let active=true,pending=false,firstLoad=true,lastRefresh=0;async function refresh(event){const forced=event?.type==='gym-data-changed'||event?.type==='gym-members-changed'||event?.type==='gym-connection-retry'||event?.type==='message';if(!active||pending||document.hidden||(!forced&&Date.now()-lastRefresh<15000))return;pending=true;lastRefresh=Date.now();const options={silent:!firstLoad};firstLoad=false;try{const result=await requestApi('admin-recent-activity','GET',undefined,options);if(active){setData(result);setError('');}}catch(error){if(active&&!options.silent&&!isSilentCancellation(error))setError(error.message);}finally{pending=false;if(active)setLoading(false);}}refresh();const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('gym-data-updates'):null;if(channel)channel.onmessage=refresh;window.addEventListener('gym-data-changed',refresh);const timer=setInterval(refresh,15000);window.addEventListener('gym-members-changed',refresh);window.addEventListener('gym-connection-retry',refresh);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{active=false;clearInterval(timer);channel?.close();window.removeEventListener('gym-data-changed',refresh);window.removeEventListener('gym-members-changed',refresh);window.removeEventListener('gym-connection-retry',refresh);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};},[enabled]);
+ useEffect(()=>{
+  if(!enabled)return;
+  let active=true,pending=false,loaded=false,lastRefresh=0,needsFull=false;
+  async function refresh(event){
+   const forced=['gym-data-changed','gym-members-changed','gym-connection-retry','message'].includes(event?.type);
+   if(!active||document.hidden)return;
+   if(pending){if(forced)needsFull=true;return;}
+   if(!forced&&Date.now()-lastRefresh<15000)return;
+   const full=!loaded||forced||needsFull;needsFull=false;pending=true;lastRefresh=Date.now();
+   const options={silent:loaded};
+   try{
+    const result=await requestApi(full?'admin-recent-activity':'admin-recent-activity?section=live','GET',undefined,options);
+    if(active){setData(previous=>({...previous,...result}));setError('');if(full)loaded=true;}
+   }catch(error){if(active&&!options.silent&&!isSilentCancellation(error))setError(error.message);}
+   finally{pending=false;if(active){setLoading(false);if(needsFull)queueMicrotask(()=>refresh({type:'gym-data-changed'}));}}
+  }
+  void refresh();
+  const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('gym-data-updates'):null;
+  if(channel)channel.onmessage=refresh;
+  const events=['gym-data-changed','gym-members-changed','gym-connection-retry','focus'];
+  for(const name of events)window.addEventListener(name,refresh);
+  const timer=setInterval(refresh,15000);document.addEventListener('visibilitychange',refresh);
+  return()=>{active=false;clearInterval(timer);channel?.close();for(const name of events)window.removeEventListener(name,refresh);document.removeEventListener('visibilitychange',refresh);};
+ },[enabled]);
  return {data,loading,error};
 }

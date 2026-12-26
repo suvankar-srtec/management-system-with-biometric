@@ -1,4 +1,5 @@
 'use client';
+import WorkspaceStyles from '../WorkspaceStyles';
 import {useEffect,useState} from 'react';
 import {organizationTheme} from '../../lib/organization-theme.mjs';
 import {organizationThemeOptions} from '../../lib/organization-theme-options.mjs';
@@ -6,7 +7,8 @@ import styles from './preview.module.css';
 const navigation=[['Dashboard'],['Lead'],['Members','Add Member','View Member','View Plan'],['Media','Announcements','Videos'],['Manager','Add Manager','View Manager'],['Employee','Add Employee','View Employee'],['Reports','Membership Report','Payment Report','Attendance Report','Audit Report'],['Supplements','Products','Orders']];
 const members=[['Aarav Sharma','+91 90000 10001','Main branch','Active'],['Priya Das','+91 90000 10002','Default branch','Active'],['Rohan Roy','+91 90000 10003','Main branch','Expiring soon']];
 function Sheet({headers,rows}){return <div className={styles.tableWrap}><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div>;}
-export default function ThemePreviewPage(){
+export default function ThemePreviewPage(){return <><WorkspaceStyles/><ThemePreviewPageContent/></>;}
+function ThemePreviewPageContent(){
  const [preview,setPreview]=useState(null),[ready,setReady]=useState(false),[screen,setScreen]=useState('Dashboard'),[expanded,setExpanded]=useState(''),[mobile,setMobile]=useState(false),[query,setQuery]=useState('');
  useEffect(()=>{try{const id=location.hash.slice(1);if(!/^[a-f0-9-]{36}$/i.test(id))return;const key='company-theme-preview:'+id,raw=sessionStorage.getItem(key)||localStorage.getItem(key);if(!raw)return;const data=JSON.parse(raw);if(Date.now()-data.createdAt>3600000)return;if(!organizationThemeOptions.some(o=>o.id===data.theme?.['--brand-design']))return;sessionStorage.setItem(key,raw);localStorage.removeItem(key);setPreview(data);document.title=data.name+' - Theme preview';}catch{}finally{setReady(true);}},[]);
  useEffect(()=>{if(!preview?.logo)return;let active=true;const image=new Image();image.crossOrigin='anonymous';image.onload=()=>{try{const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;const context=canvas.getContext('2d',{willReadFrequently:true});context.drawImage(image,0,0,64,64);const theme=organizationTheme(context.getImageData(0,0,64,64).data,preview.theme['--brand-design']);if(active)setPreview(current=>({...current,theme}));}catch{}};image.src=preview.logo;return()=>{active=false;image.onload=null;};},[preview?.logo,preview?.theme?.['--brand-design']]);
