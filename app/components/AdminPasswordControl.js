@@ -18,9 +18,8 @@ function PasswordDialog({admin,ready,onClose,onSaved}){
   <form onSubmit={save}>
    <header><div><h2 id={id+'title'}>{ready?'Reset':'Set'} admin password</h2><p>{admin.name} · {admin.userId}</p></div><button type="button" className="secondary" aria-label="Close password editor" disabled={busy} onClick={onClose}>&times;</button></header>
    <div className={styles.fields}>
-    <label htmlFor={id+'new'}>New password</label><div className={styles.password}><input id={id+'new'} name="password" type={visible?'text':'password'} autoComplete="new-password" required minLength={8} maxLength={128} autoFocus disabled={busy}/><button type="button" className="secondary" onClick={()=>setVisible(!visible)} aria-label={visible?'Hide new password':'Show new password'} aria-pressed={visible}>{visible?'Hide':'Show'}</button></div>
-    <label htmlFor={id+'confirm'}>Confirm password</label><input id={id+'confirm'} name="confirmPassword" type="password" autoComplete="new-password" required minLength={8} maxLength={128} disabled={busy}/>
-    <small>8–128 characters. The admin will need to sign in again.</small>
+    <label htmlFor={id+'new'}>New password</label><div className={styles.password}><input id={id+'new'} name="password" type={visible?'text':'password'} autoComplete="new-password" required autoFocus disabled={busy}/><button type="button" className="secondary" onClick={()=>setVisible(!visible)} aria-label={visible?'Hide new password':'Show new password'} aria-pressed={visible}>{visible?'Hide':'Show'}</button></div>
+    <label htmlFor={id+'confirm'}>Confirm password</label><input id={id+'confirm'} name="confirmPassword" type="password" autoComplete="new-password" required disabled={busy}/>
     {error&&<p className={styles.error} role="alert">{error}</p>}
    </div>
    <footer><button type="button" className="secondary" disabled={busy} onClick={onClose}>Cancel</button><button disabled={busy}>{busy?'Saving...':'Save password'}</button></footer>

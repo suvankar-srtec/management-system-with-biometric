@@ -28,8 +28,14 @@ test('foreign origins and non-JSON posts are rejected before any password update
  for(const headers of [{origin:'https://foreign.test'},{'content-type':'text/plain'},{'sec-fetch-site':'cross-site'}])assert.equal((await adminPasswordApi(request(body,{headers}),root,()=>{throw Error('Must not query');})).status,403);
  assert.equal((await adminPasswordApi(new Request('https://app.test/api/admin-password'),root,()=>{throw Error('Must not query');})).status,405);
 });
-test('short, oversized, blank and mismatched passwords cannot change an account',async()=>{
- for(const data of [{...body,password:'short'},{...body,password:'x'.repeat(129)},{...body,password:' '.repeat(10),confirmPassword:' '.repeat(10)},{...body,confirmPassword:'different'},{...body,id:0},{...body,id:'8'},null])assert.equal((await adminPasswordApi(request(data),root,()=>{throw Error('Must not query');})).status,400);
+test('empty, non-text and mismatched passwords cannot change an account',async()=>{
+ for(const data of [{...body,password:'',confirmPassword:''},{...body,password:123},{...body,confirmPassword:'different'},{...body,id:0},{...body,id:'8'},null])assert.equal((await adminPasswordApi(request(data),root,()=>{throw Error('Must not query');})).status,400);
+});
+test('passwords have no minimum length, 128-character cap or composition requirement',async()=>{
+ for(const password of ['1','short','x'.repeat(129),' '.repeat(3),'test pass 😃']){
+  let stored;const response=await adminPasswordApi(request({...body,password,confirmPassword:password}),root,async(parts,...values)=>{stored=values[0];return [{id:8}];});
+  assert.equal(response.status,200);assert.equal(await verifyPassword(password,stored),true);
+ }
 });
 test('superadmin, staff, archived or missing targets return not found without exposing account data',async()=>{
  const response=await adminPasswordApi(request(),root,async()=>[]);assert.equal(response.status,404);assert.deepEqual(await response.json(),{error:'Administrator not found'});
