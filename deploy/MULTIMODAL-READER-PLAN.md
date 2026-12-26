@@ -7,7 +7,7 @@ The app should discover the model and firmware itself; operators should not have
 ## Current implementation boundaries
 
 - Remote registration offers Fingerprint and Face. Known unsupported methods are hidden; unknown face capability permits a controlled compatibility test rather than assuming support from a firmware name.
-- Fingerprint uses `ENROLL_FP`. Face prepares the reserved device user and sends `ENROLL_BIO TYPE=9` with upload mode enabled and overwrite disabled. Face verification requires successful profile and enrollment acknowledgements plus a fresh matching Type 9 upload from that reader. A command acknowledgement alone cannot verify a face.
+- Fingerprint uses `ENROLL_FP`. Face prepares the reserved device user and sends `ENROLL_BIO type=9` (security PUSH lowercase fields) with upload mode enabled and overwrite disabled. The first physical test with uppercase fields opened the wrong prompt and timed out; lowercase format must be retested on the reader. Face verification requires successful profile and enrollment acknowledgements plus a fresh matching Type 9 upload from that reader. A command acknowledgement alone cannot verify a face.
 - Legacy automatic scan matching remains fingerprint-only. Face requires remote enrollment. The additive migration is `scripts/migrate-biometric-face.mjs`; old jobs default to fingerprint.
 - The template vault and ADMS copy transport currently validate the `zk-finger-vx10` fingerprint format. The profile snapshot includes device card/PIN fields, but this does not establish face-template backup or face enrollment support.
 - Ordinary attendance ingestion already stores the device's verification code. A requested per-device/per-user method policy is not yet implemented.
