@@ -1,5 +1,3 @@
-'use client';
-import {useEffect,useState} from 'react';
 import styles from './LoginWorkspaceAnimation.module.css';
 
 function Icon({name,...props}){
@@ -10,16 +8,7 @@ function Icon({name,...props}){
 function QrArtwork(){return <svg viewBox="0 0 84 84" aria-hidden="true"><g fill="currentColor">{[[4,4],[54,4],[4,54]].map(([x,y])=><g key={x+':'+y}><rect x={x} y={y} width="26" height="26" rx="3"/><rect x={x+5} y={y+5} width="16" height="16" rx="1" fill="#fff"/><rect x={x+9} y={y+9} width="8" height="8"/></g>)}{[[36,4],[42,10],[36,22],[36,34],[48,34],[60,34],[72,34],[4,36],[16,42],[28,36],[36,46],[48,46],[60,46],[72,52],[36,58],[48,58],[60,64],[72,70],[36,76],[48,70],[54,76],[72,76]].map(([x,y])=><rect key={x+':'+y} x={x} y={y} width="7" height="7"/>)}</g></svg>;}
 
 export default function LoginWorkspaceAnimation(){
- const [motion,setMotion]=useState('auto'),[reduced,setReduced]=useState(false);
- useEffect(()=>{
-  const media=matchMedia('(prefers-reduced-motion: reduce)'),update=()=>setReduced(media.matches);
-  update();media.addEventListener('change',update);
-  try{const saved=localStorage.getItem('login-illustration-motion');if(saved==='play'||saved==='pause')setMotion(saved);}catch{}
-  return()=>media.removeEventListener('change',update);
- },[]);
- const running=motion==='play'||motion==='auto'&&!reduced;
- function toggleMotion(){const next=running?'pause':'play';setMotion(next);try{localStorage.setItem('login-illustration-motion',next);}catch{}}
- return <aside className={'login-showcase '+styles.showcase} data-motion={motion} aria-label="Animated illustration of member management, QR and fingerprint attendance, memberships and payments">
+ return <aside className={'login-showcase '+styles.showcase} aria-label="Animated illustration of member management, QR and fingerprint attendance, memberships and payments">
   <div className={styles.scene} aria-hidden="true">
    <div className={styles.halo}/><div className={styles.dots}/>
    <svg className={styles.connections} viewBox="0 0 600 500" fill="none"><path d="M95 300H140Q165 300 165 275V230H245M480 365H430Q405 365 405 340V290H350"/><path className={styles.flow} d="M95 300H140Q165 300 165 275V230H245M480 365H430Q405 365 405 340V290H350"/></svg>
@@ -42,6 +31,5 @@ export default function LoginWorkspaceAnimation(){
    <span className={styles.sparkOne}/><span className={styles.sparkTwo}/><span className={styles.sparkThree}/>
   </div>
   <div className={styles.caption}><span className={styles.captionLine}/><span>Every member. Every check-in. Connected.</span></div>
-  <button type="button" className={'secondary '+styles.motionToggle} onClick={toggleMotion} aria-pressed={running}><span aria-hidden="true">{running?'Ⅱ':'▶'}</span>{running?'Pause animation':'Play animation'}</button>
  </aside>;
 }
