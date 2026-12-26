@@ -1,3 +1,4 @@
+import {normalizeDeviceCapabilities} from '../../../lib/device-capabilities.mjs';
 import {createHash,timingSafeEqual} from 'node:crypto';
 import {attendanceEnabled} from '../../../lib/organization-access.mjs';
 import {database} from '../../../lib/db';
@@ -21,6 +22,8 @@ export async function POST(request){
   let body,events,commandResults,enrollmentResults;
   try{body=await boundedJson(request);if(!Array.isArray(body.events)||body.events.length>100)throw new Error('Send at most 100 events');events=body.events.map(validatePunch);commandResults=validateNameResults(body.commandResults);enrollmentResults=validateEnrollmentResults(body.enrollmentResults);if(body.enrollmentClaim!==undefined&&(!Number.isInteger(body.enrollmentClaim)||body.enrollmentClaim<1000000000||body.enrollmentClaim>1899999999))throw Error('Invalid enrollment claim');}catch(error){return reply({error:error.message},400);}
   if(body.enrollmentClaim!==undefined)return reply({enrollmentCommand:await claimRemoteEnrollment(sql,device,body.enrollmentClaim)});
+  let capabilities=null;
+  if(body.deviceCapabilities!==undefined){try{capabilities=normalizeDeviceCapabilities(body.deviceCapabilities);}catch{return reply({error:'Invalid device capabilities'},400);}}
   let contact=null;
   if(body.deviceContactAt!==undefined){if(typeof body.deviceContactAt!=='string'||body.deviceContactAt.length>32||!Number.isFinite(Date.parse(body.deviceContactAt))||Date.parse(body.deviceContactAt)>Date.now()+60000)return reply({error:'Invalid device contact time'},400);contact=body.deviceContactAt;}
   // All inserts commit before acknowledging durable cloud receipt. Retries use
@@ -32,6 +35,12 @@ export async function POST(request){
   if(ids.length!==events.length)return reply({error:'Device was disabled; retry after configuration'},409);
   if(ids.length)await sql`SELECT process_biometric_event(id) FROM biometric_events WHERE id=ANY(${ids}::bigint[]) ORDER BY id`;
   await sql`UPDATE biometric_devices SET last_seen_at=now(),device_contact_at=GREATEST(device_contact_at,${contact}::timestamptz) WHERE id=${device.id} AND released_at IS NULL`;
+  if(capabilities){
+   // Older installations can continue syncing attendance before the optional
+   // metadata migration is applied. Do not turn a rollout into lost ACKs.
+   const [schema]=await sql`SELECT count(*)=2 AS ready FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='biometric_devices' AND column_name IN('capabilities','capabilities_seen_at')`;
+   if(schema?.ready)await sql`UPDATE biometric_devices SET capabilities=${JSON.stringify(capabilities)}::jsonb,capabilities_seen_at=now() WHERE id=${device.id} AND released_at IS NULL`;
+  }
   const nameUpdates=await syncDeviceNames(sql,device,commandResults);
   const enrollmentCommands=await syncRemoteEnrollments(sql,device,enrollmentResults);
   return reply({stored:events.length,nameUpdates,commandResultsAccepted:true,enrollmentCommands,enrollmentResultsAccepted:true});

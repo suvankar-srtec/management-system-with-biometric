@@ -1,4 +1,8 @@
 :root{--navigation-blue:#145cc2;--navigation-white:#fff}
+body .account-menu-with-identity{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+body .native-account-menu.account-menu-with-identity{flex:0 1 auto}
+body .account-menu-with-identity :is(.profile-trigger,.native-more-trigger){flex:0 0 44px}
+body .app td.account-password-cell{overflow:visible!important;white-space:normal!important;max-width:none!important}
 body .navbar-system-name,body .login-panel-header .system-title{font-family:var(--font-system-title),Arial,sans-serif;font-weight:700}
 body .navbar-system-name{font-size:15px;line-height:1.3;letter-spacing:0}
 :root[data-gym-theme] body :is(.management-app,.supervisor-focus-app)>.sidebar{background:var(--navigation-blue)!important;color:var(--navigation-white);border-color:#ffffff30;box-shadow:none}

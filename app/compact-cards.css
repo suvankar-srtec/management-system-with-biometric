@@ -894,7 +894,7 @@
  }
  :root[data-gym-theme] body .mobile-drawer:not(.native-app-drawer) .mobile-drawer-navigation :is(.sidebar-actions>button,.plan-menu-toggle,.supervisor-task-nav button,nav>button):is(:hover,:focus-visible,[aria-current="page"]),
  :root[data-gym-theme] body .mobile-drawer:not(.native-app-drawer) .mobile-drawer-navigation .has-active-page>.plan-menu-toggle {
-   background:rgba(255,255,255,.23)!important;border-color:#fff!important;
+   background:var(--brand-nav-active,#103b7b)!important;border-color:#fff!important;
  }
  :root[data-gym-theme] body .mobile-drawer:not(.native-app-drawer) .mobile-drawer-navigation :is(.dashboard-nav>svg,.nav-menu-label>svg) {
    box-sizing:border-box!important;

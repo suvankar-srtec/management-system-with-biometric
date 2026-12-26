@@ -47,5 +47,9 @@ test('existing member enrollment queues the saved public ID under the device loc
  assert.deepEqual(await startExistingMemberEnrollment(sql,{hash:'hash',deviceId:4,gym:7,actor:9,branch:3,memberId:42}),{pin:'ME-TEST-42'});
  assert.match(queries[0].text,/pg_advisory_xact_lock\(8941/);assert.match(queries[1].text,/m.public_id AS pin/);assert.match(queries[1].text,/m.archived_at IS NULL/);assert.match(queries[1].text,/d.admin_id=m.admin_id AND d.location_id=m.location_id/);
  assert.match(queries[1].text,/NOT EXISTS\(SELECT 1 FROM biometric_mappings/);assert.match(queries[1].text,/e.requested_by=\?/);
+ assert.match(queries[1].text,/m.status='Active'/);
+ assert.match(queries[1].text,/m.valid_from<=\(now\(\) AT TIME ZONE 'Asia\/Kolkata'\)::date/);
+ assert.match(queries[1].text,/m.valid_to>=\(now\(\) AT TIME ZONE 'Asia\/Kolkata'\)::date/);
+ assert.match(queries[1].text,/gym_subscription_active\(m.admin_id\) AND gym_account_enabled\(m.admin_id\)/);
  assert.doesNotMatch(queries[1].text,/gym_new_account_id|INSERT INTO members|template/i);
 });

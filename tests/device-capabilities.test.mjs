@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseCapabilityOptions,normalizeDeviceCapabilities} from '../lib/device-capabilities.mjs';
+test('reported capabilities distinguish hardware families without hardcoded models or serials',()=>{
+ const basic=parseCapabilityOptions('DeviceName=Changed model\nFirmVer=Changed firmware\nFingerFunOn=1\nFaceFunOn=0\nCardFunOn=1\nPasswordFunOn=1');
+ assert.deepEqual(basic.methods,{fingerprint:true,face:false,card:true,pin:true});assert.equal(basic.model,'Changed model');
+ const face=parseCapabilityOptions('DeviceName=Another model&FWVersion=ZMM510-NF28VA-Ver2.1.5&MaxFaceCount=500&MaxFingerCount=1000');
+ assert.equal(face.methods.face,true);assert.equal(face.methods.fingerprint,true);assert.equal(face.methods.card,null);
+});
+test('firmware and serial alone never imply face, PIN or card support',()=>{
+ const result=parseCapabilityOptions('FirmVer=ZMM510-NF28VA-Ver2.1.5\nSN=UDP3261000455');assert.deepEqual(result.methods,{fingerprint:null,face:null,card:null,pin:null});
+});
+test('only whitelisted metadata is retained; credential payloads and user data are discarded',()=>{
+ const result=parseCapabilityOptions('FirmVer=test\nPasswd=secret\nTMP=secret-template\nToken=secret\nName=private-person');
+ assert.equal(JSON.stringify(result).includes('secret'),false);assert.equal(JSON.stringify(result).includes('private-person'),false);
+ assert.equal(parseCapabilityOptions('Passwd=secret\nTMP=template'),null);
+ assert.throws(()=>parseCapabilityOptions('x'.repeat(65537)),/INVALID_DEVICE/);
+});
+test('receiver reports are normalized rather than persisted as arbitrary JSON',()=>{
+ const source=parseCapabilityOptions('FirmVer=test');assert.deepEqual(normalizeDeviceCapabilities({...source,token:'discard'}),source);
+ assert.throws(()=>normalizeDeviceCapabilities({...source,model:'bad\nvalue'}));assert.throws(()=>normalizeDeviceCapabilities({...source,methods:{...source.methods,face:'true'}}));
+});

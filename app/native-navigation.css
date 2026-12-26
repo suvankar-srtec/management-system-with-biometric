@@ -213,9 +213,11 @@ body .native-account-popover-heading .native-account-role{color:#526783!importan
 
 /* Expanded sections remain in one scrolling column inside the fixed drawer. */
 @media screen and (max-width:850px){
- :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-scroll{display:block!important;min-width:0!important;overflow-x:hidden!important;overflow-y:auto!important;background:#edf4ff!important}
- :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-navigation{display:block!important;width:100%!important;min-width:0!important;background:#edf4ff!important}
- :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-navigation :is(.sidebar-actions,.supervisor-task-nav,.plan-menu,.sidebar-inline-submenu){display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;position:static!important;float:none!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;flex:0 0 auto!important;background:#edf4ff!important;box-sizing:border-box!important}
+ /* These layout rules also apply to website drawers. Let their navigation
+    palette show through; native app surfaces are styled separately. */
+ :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-scroll{display:block!important;min-width:0!important;overflow-x:hidden!important;overflow-y:auto!important;background:transparent!important}
+ :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-navigation{display:block!important;width:100%!important;min-width:0!important;background:transparent!important}
+ :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-navigation :is(.sidebar-actions,.supervisor-task-nav,.plan-menu,.sidebar-inline-submenu){display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;position:static!important;float:none!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;flex:0 0 auto!important;background:transparent!important;box-sizing:border-box!important}
  :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-navigation .sidebar-inline-submenu[hidden]{display:none!important}
  :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-navigation :is(button,.plan-menu){flex-shrink:0!important;max-width:100%!important;transform:none!important;left:auto!important;right:auto!important}
  :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-navigation .sidebar-inline-submenu{width:auto!important;margin:4px 0 6px 12px!important;padding-left:8px!important}

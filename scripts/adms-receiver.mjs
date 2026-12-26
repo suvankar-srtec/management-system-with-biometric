@@ -1,3 +1,4 @@
+import {capabilityOptionNames,parseCapabilityOptions} from '../lib/device-capabilities.mjs';
 import {startTemplateWorker} from './biometric-template-worker.mjs';
 import {createReceiverHub} from './biometric-receiver-hub.mjs';
 import http from 'node:http';
@@ -19,8 +20,10 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  workcode TEXT NOT NULL, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE(serial,pin,device_time,status,verify,workcode));`);
  const insert=db.prepare('INSERT OR IGNORE INTO punches(serial,pin,device_time,status,verify,workcode) VALUES(?,?,?,?,?,?)');
+ db.exec('CREATE TABLE IF NOT EXISTS device_capabilities(serial TEXT PRIMARY KEY,report TEXT NOT NULL)');
+ let capabilities=null;try{const saved=db.prepare('SELECT report FROM device_capabilities WHERE serial=?').get(serial);if(saved)capabilities=JSON.parse(saved.report);}catch{}
  let lastContact=null;
- const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval,deviceContact:()=>lastContact});
+ const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval,deviceContact:()=>lastContact,deviceCapabilities:()=>capabilities});
  const lifecycle=startTemplateWorker({serial,configPath,fetcher:cloudFetcher,interval:admsTransport?5000:cloudInterval,...(admsTransport?{sdk:input=>admsTransport.invoke(input),cancelSdk:()=>admsTransport.cancel(),drain:true}:{})});
  const probe=probePath?enrollmentProbe(probePath,serial):null;
  const server=http.createServer(async(req,res)=>{
@@ -53,7 +56,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    console.info('ADMS device contact',req.method,endpoint,{table:/^[A-Za-z0-9_]{0,24}$/.test(table)?table:'unknown'});
    if(req.method==='GET'&&endpoint==='/iclock/cdata'){
     // No deletion commands or template requests. Never advance device stamps.
-    return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=${Number.isInteger(devicePollDelay)&&devicePollDelay>=3&&devicePollDelay<=60?devicePollDelay:30}\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nRealtime=1\nEncrypt=0\n`);
+    return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=${Number.isInteger(devicePollDelay)&&devicePollDelay>=3&&devicePollDelay<=60?devicePollDelay:30}\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nPushOptions=${capabilityOptionNames.join(',')}\nRealtime=1\nEncrypt=0\n`);
    }
    if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,admsTransport?.observing()?(admsTransport.next()||'OK'):(allowDeviceCommands?((await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next()||'OK'):'OK'));
    if(endpoint==='/iclock/devicecmd'&&['GET','POST'].includes(req.method)){
@@ -76,6 +79,12 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     return send(200,'OK');
    }
    if(req.method!=='POST'||endpoint!=='/iclock/cdata')return send(405,'Unsupported request');
+   if(['options','OPTIONS'].includes(table)){
+    let bytes=0;const chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>65536)return send(413,'Options too large');chunks.push(chunk);}
+    const report=parseCapabilityOptions(Buffer.concat(chunks).toString('utf8'));
+    if(report){capabilities=report;db.prepare('INSERT INTO device_capabilities(serial,report) VALUES(?,?) ON CONFLICT(serial) DO UPDATE SET report=excluded.report').run(serial,JSON.stringify(report));void cloud.sync();}
+    return send(200,'OK');
+   }
    if(table==='OPERLOG'||(probe?.expectsUserInfo()||admsTransport?.observing())&&['USERINFO','USER','FINGERTMP','FP'].includes(table)){
     // Firmware queues user/enrollment operations ahead of attendance. Drain and
     // acknowledge these notifications without retaining names or templates.
@@ -113,6 +122,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    return send(200,`OK: ${rows.length}`);
   } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
  });
+ server.deviceCapabilities=()=>capabilities;
  server.receiverStatus=()=>({cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),lastContact,punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count});
  server.wakeRestoration=()=>{void cloud.sync();void lifecycle.sync();};
  server.cancelDeviceWork=()=>admsTransport?.cancel();

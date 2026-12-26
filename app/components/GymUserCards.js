@@ -11,7 +11,7 @@ const formatDate=value=>value?new Intl.DateTimeFormat('en-GB',{day:'2-digit',mon
 export default function GymUserCards({users,query,canManage,busy,onEdit,onDelete}){
  const {gyms,unassigned}=groupGymUsers(users,query);
  const [subscriptions,setSubscriptions]=useState({}),[loading,setLoading]=useState(true),[error,setError]=useState('');
- useEffect(()=>{let current=true;setLoading(true);requestApi('gym-subscription?overview=1').then(rows=>{if(current){setSubscriptions(Object.fromEntries(rows.map(row=>[row.id,row])));setError('');}}).catch(error=>{if(current)setError(error.message);}).finally(()=>{if(current)setLoading(false);});return()=>{current=false;};},[users]);
+ useEffect(()=>{let current=true;requestApi('gym-subscription?overview=1','GET',undefined,{silent:true}).then(rows=>{if(current){setSubscriptions(Object.fromEntries(rows.map(row=>[row.id,row])));setError('');}}).catch(error=>{if(current)setError(error.message);}).finally(()=>{if(current)setLoading(false);});return()=>{current=false;};},[users]);
  return <div className={styles.directory}>
  {error&&<MessageNotice>Subscription details unavailable: {error}</MessageNotice>}
  <div className={styles.grid}>{gyms.map(gym=>{const admin=gym.users.find(user=>user.role==='admin'),plan=subscriptions[gym.id],staff=gym.users.filter(user=>user.role!=='admin');return <article data-card-surface="" className={styles.card} key={gym.id}>

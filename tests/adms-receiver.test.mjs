@@ -6,6 +6,20 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {createReceiver} from '../scripts/adms-receiver.mjs';
 
+test('receiver requests and persists whitelisted capability metadata across restart without treating it as enrollment',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-capabilities-')),databasePath=join(directory,'attendance.sqlite');
+ let server=createReceiver({serial:'CAPTEST',databasePath,allowDeviceCommands:false});
+ try{
+  server.listen(0,'127.0.0.1');await once(server,'listening');let base='http://127.0.0.1:'+server.address().port;
+  assert.match(await(await fetch(base+'/iclock/cdata?SN=CAPTEST')).text(),/PushOptions=.*FaceFunOn/);
+  const response=await fetch(base+'/iclock/cdata?SN=CAPTEST&table=options',{method:'POST',body:'DeviceName=Reported Model\nFirmVer=Reported Firmware\nFaceFunOn=1\nFingerFunOn=1\nPasswd=discard\nTMP=discard'});
+  assert.equal(response.status,200);assert.equal(server.deviceCapabilities().methods.face,true);assert.equal(JSON.stringify(server.deviceCapabilities()).includes('discard'),false);
+  assert.equal(await(await fetch(base+'/iclock/getrequest?SN=CAPTEST')).text(),'OK');
+  await new Promise(resolve=>server.close(resolve));server=createReceiver({serial:'CAPTEST',databasePath,allowDeviceCommands:false});
+  assert.equal(server.deviceCapabilities().model,'Reported Model');assert.equal(server.deviceCapabilities().firmware,'Reported Firmware');
+ }finally{if(server.listening)await new Promise(resolve=>server.close(resolve));else server.emit('close');rmSync(directory,{recursive:true,force:true});}
+});
+
 test('cloud transport receives every result in a batched firmware acknowledgement',async()=>{
  const directory=mkdtempSync(join(tmpdir(),'adms-acks-')),seen=[];
  const transport={next:()=>null,observing:()=>false,stop(){},acknowledge(id,code,command){seen.push({id,code,command});return true;}};

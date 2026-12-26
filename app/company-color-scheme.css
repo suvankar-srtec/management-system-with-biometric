@@ -1,5 +1,13 @@
 /* Fixed company palettes share one layout across every account role. */
 :root[data-gym-theme][data-company-color-scheme]{--gym-accent:var(--brand-accent);--gym-hover:var(--brand-hover);--gym-soft:var(--brand-soft);--gym-border:var(--brand-border);--gym-background:var(--brand-canvas);--ui-background:var(--brand-canvas);--ui-soft:var(--brand-soft);--ui-border:var(--brand-border);--ui-text:var(--brand-ink);--ui-muted:var(--brand-muted);--navigation-blue:var(--brand-navigation)}
+/* Portalled browser menus need the same foreground/surface pair as the sidebar,
+   including dark text for the Light palette. Do not inherit native app colors. */
+@media(max-width:850px){
+ :root[data-gym-theme][data-company-color-scheme] body dialog.mobile-drawer[open]:not(.native-app-drawer) .mobile-drawer-navigation button{background:var(--brand-nav-item)!important;color:var(--brand-nav-ink)!important}
+ :root[data-gym-theme][data-company-color-scheme] body dialog.mobile-drawer[open]:not(.native-app-drawer) .mobile-drawer-navigation button:is(:hover,:focus-visible,[aria-current=page],[aria-expanded=true]),
+ :root[data-gym-theme][data-company-color-scheme] body dialog.mobile-drawer[open]:not(.native-app-drawer) .mobile-drawer-navigation .has-active-page>.plan-menu-toggle{background:var(--brand-nav-active)!important;color:#fff!important}
+ :root[data-gym-theme][data-company-color-scheme] body dialog.mobile-drawer[open]:not(.native-app-drawer) :is(.mobile-drawer-header h2,.mobile-drawer-support h3,.mobile-drawer-support p,.mobile-drawer-support a){color:var(--brand-navigation-ink)!important}
+}
 :root[data-gym-theme][data-company-color-scheme] body :is(.app>.sidebar,.mobile-drawer,.mobile-navigation-header,.member-mobile-header,.native-drawer-brand,.native-drawer-bottom){background:var(--brand-navigation)!important;color:var(--brand-navigation-ink)!important}
 :root[data-gym-theme][data-company-color-scheme] body :is(.sidebar,.mobile-drawer) :is(.system-title,.navbar-system-name,.nav-brand-credit,.native-organization-name,.mobile-drawer-header h2,.mobile-drawer-support h3,.mobile-drawer-support a){color:var(--brand-navigation-ink)!important}
 :root[data-gym-theme][data-company-color-scheme] body :is(.app>.sidebar,.mobile-drawer) :is(.sidebar-actions>button,.plan-menu-toggle,.sidebar-inline-submenu button,.supervisor-task-nav button,.desktop-role-navigation nav>button){background:var(--brand-nav-item)!important;color:var(--brand-nav-ink)!important}
