@@ -17,7 +17,7 @@ export default function EmployeeForm({employee=null,viewer={},lockLocation=false
  const [contact,setContact]=useState(null);
  const phoneCheck=useBranchPhoneCheck({contact,adminId:gymId,locationId:fixedLocation?viewer.locationId:undefined,locationName:enrollmentLocation||'Default branch',enabled:!employee});
  const title=(employee?'Edit ':'Add ')+(managerAccount?'Manager':'Employee');
- async function save(event){event.preventDefault();if(phoneCheck.blocked){setError(phoneCheck.error||'Checking this mobile number. Please wait.');return;}if(!employee&&(enrollmentState.loading||enrollmentState.error||enrollmentState.required&&!enrollmentState.verified)){setError('Verify the fingerprint scan on the assigned device before saving.');return;}setBusy(true);setError('');try{
+ async function save(event){event.preventDefault();if(phoneCheck.blocked){setError(phoneCheck.error||'Checking this mobile number. Please wait.');return;}if(!employee&&(enrollmentState.loading||enrollmentState.error||enrollmentState.required&&!enrollmentState.verified)){setError('Complete biometric registration on the assigned device before saving.');return;}setBusy(true);setError('');try{
   const body={...Object.fromEntries(new FormData(event.currentTarget)),role:managerAccount?'manager':'supervisor',employeeRoleName:!managerAccount&&role==='trainer'?'Trainer':null,employeeRoleId:null,accountType:managerAccount?'manager':'employee',...(employee?{id:employee.id}:{})};
   const saved=await requestApi('employees',employee?'PATCH':'POST',body);await onSaved(saved);
  }catch(error){setError(error.message);}finally{setBusy(false);}}

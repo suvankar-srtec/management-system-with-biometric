@@ -1,4 +1,5 @@
 import {capabilityOptionNames,parseCapabilityOptions} from '../lib/device-capabilities.mjs';
+import {biometricUploadEvidence} from './biometric-upload-evidence.mjs';
 import {biometricUploadInbox} from './biometric-upload-inbox.mjs';
 import {startTemplateWorker} from './biometric-template-worker.mjs';
 import {createReceiverHub} from './biometric-receiver-hub.mjs';
@@ -76,7 +77,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     if(!Number.isInteger(id)||id<1||id>2147483647||Math.abs(code)>1000000000)return send(400,'Invalid command result');
     if(admsTransport?.acknowledge(id,code,result.get('CMD')))console.info('ADMS cloud command result',{id,code});
     else if(probe?.acknowledge(id,code,result.get('CMD')))console.info('ADMS enrollment probe result',{id,code});
-    else if(result.get('CMD')==='ENROLL_FP'&&id>=1000000000&&id<1900000000&&cloud.acknowledgeEnrollmentCommand(id,code)){console.info('ADMS remote enrollment result',{id,code});void cloud.sync();}
+    else if(cloud.acknowledgeEnrollmentCommand(id,code,result.get('CMD'))){console.info('ADMS remote enrollment result',{id,code});void cloud.sync();}
     else if(cloud.acknowledgeNameCommand(id,code)){console.info('ADMS name update acknowledged',{id,code});void cloud.sync();}
     else if(admsTransport)console.info('ADMS unrecognized command result',{id,code,command:/^[A-Z_ ]{1,32}$/.test(result.get('CMD')||'')?result.get('CMD'):'UNKNOWN'});
     }
@@ -85,7 +86,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    if(req.method!=='POST'||endpoint!=='/iclock/cdata')return send(405,'Unsupported request');
    if(table==='BIODATA'){
     let bytes=0;const chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>1024*1024)return send(413,'Upload too large');chunks.push(chunk);}
-    const payload=Buffer.concat(chunks);try{const saved=biometricInbox.store(payload);console.info('ADMS biometric upload stored',{serial,records:saved.records,duplicate:saved.duplicate});return send(200,`OK: ${saved.records}`);}finally{payload.fill(0);}
+    const payload=Buffer.concat(chunks);try{const saved=biometricInbox.store(payload);if(!saved.duplicate)cloud.observeBiometricUpload(biometricUploadEvidence(payload));console.info('ADMS biometric upload stored',{serial,records:saved.records,duplicate:saved.duplicate});return send(200,`OK: ${saved.records}`);}finally{payload.fill(0);}
    }
    if(['options','OPTIONS'].includes(table)){
     let bytes=0;const chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>65536)return send(413,'Options too large');chunks.push(chunk);}

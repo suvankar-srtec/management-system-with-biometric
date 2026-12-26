@@ -1,5 +1,6 @@
 import {accountEnrollmentDDL} from './biometric-account-id-schema.mjs';
 import {remoteEnrollmentDDL} from './biometric-remote-schema.mjs';
+import {faceEnrollmentDDL} from './biometric-face-schema.mjs';
 export async function ensureBiometricEnrollmentSchema(sql){
  await sql.transaction([
   sql`CREATE TABLE IF NOT EXISTS biometric_enrollments(
@@ -11,6 +12,7 @@ export async function ensureBiometricEnrollmentSchema(sql){
    member_id INTEGER REFERENCES members(id),user_id INTEGER REFERENCES users(id))`,
   sql`CREATE INDEX IF NOT EXISTS biometric_enrollments_pending ON biometric_enrollments(device_id,pin,expires_at) WHERE used_at IS NULL`,
   ...remoteEnrollmentDDL(sql),
+  ...faceEnrollmentDDL(sql),
   ...accountEnrollmentDDL(sql),
   sql`CREATE OR REPLACE FUNCTION start_automatic_biometric_enrollment(ticket_hash TEXT,device INTEGER,gym INTEGER,actor INTEGER,person_kind TEXT,fixed_branch INTEGER) RETURNS BOOLEAN LANGUAGE plpgsql AS $fn$
    BEGIN

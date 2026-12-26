@@ -6,8 +6,9 @@ The app should discover the model and firmware itself; operators should not have
 
 ## Current implementation boundaries
 
-- Remote registration currently dispatches `ENROLL_FP` and recognizes its acknowledgement.
-- The enrollment ticket workflow and automatic scan matching currently verify fingerprints.
+- Remote registration offers Fingerprint and Face. Known unsupported methods are hidden; unknown face capability permits a controlled compatibility test rather than assuming support from a firmware name.
+- Fingerprint uses `ENROLL_FP`. Face prepares the reserved device user and sends `ENROLL_BIO TYPE=9` with upload mode enabled and overwrite disabled. Face verification requires successful profile and enrollment acknowledgements plus a fresh matching Type 9 upload from that reader. A command acknowledgement alone cannot verify a face.
+- Legacy automatic scan matching remains fingerprint-only. Face requires remote enrollment. The additive migration is `scripts/migrate-biometric-face.mjs`; old jobs default to fingerprint.
 - The template vault and ADMS copy transport currently validate the `zk-finger-vx10` fingerprint format. The profile snapshot includes device card/PIN fields, but this does not establish face-template backup or face enrollment support.
 - Ordinary attendance ingestion already stores the device's verification code. A requested per-device/per-user method policy is not yet implemented.
 - Do not label fingerprint copying as face copying or send an unverified face command based only on this firmware name.
@@ -37,5 +38,5 @@ The face reader must not lose unbacked face data through a fingerprint-only clea
 - Apply `scripts/migrate-biometric-reader-metadata.mjs` before deploying receiver/API metadata changes; then verify actual device-reported options. The migration has not been run.
 - Apply `scripts/migrate-biometric-access-eligibility.mjs` for the strengthened restoration guard after review; it has not been run.
 - Verify target reader capabilities automatically from its reported options. Do not require users to maintain a manual list of firmware strings.
-- Complete multimodal implementation and controlled reader tests; no new face/card/PIN enrollment selector has been released.
+- Complete controlled Face camera testing on the physical reader before claiming compatibility. Card/PIN registration and attendance-method restrictions remain separate pending work. Encrypted face uploads are retained in the receiver inbox; face-template cloud restoration and copying are not implemented by the fingerprint vault.
 - Verify physical expiry denial while online and offline before describing gate access as enforced.

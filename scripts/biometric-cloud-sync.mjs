@@ -51,5 +51,5 @@ export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetc
    return enrollments.dispatch(enrollmentCommand);
   }catch{return null;}finally{claimBusy=false;}
  }
- return {sync,nextEnrollmentCommand,acknowledgeEnrollmentCommand(id,code){return enrollments.acknowledge(id,code);},nextNameCommand(){return healthy()?names.next():null;},acknowledgeNameCommand(id,code){return names.acknowledge(id,code);},stop(){stopped=true;clearInterval(timer);},status(){return {configured,lastSync,lastError,pending:db.prepare('SELECT count(*) AS count FROM punches WHERE serial=? AND cloud_synced_at IS NULL').get(serial).count};}};
+ return {sync,nextEnrollmentCommand,acknowledgeEnrollmentCommand(id,code,command){return enrollments.acknowledge(id,code,command);},observeBiometricUpload(evidence){if(enrollments.observeUpload(evidence))void sync();},nextNameCommand(){return healthy()?names.next():null;},acknowledgeNameCommand(id,code){return names.acknowledge(id,code);},stop(){stopped=true;clearInterval(timer);},status(){return {configured,lastSync,lastError,pending:db.prepare('SELECT count(*) AS count FROM punches WHERE serial=? AND cloud_synced_at IS NULL').get(serial).count};}};
 }

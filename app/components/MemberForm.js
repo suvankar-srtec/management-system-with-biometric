@@ -70,14 +70,14 @@ export default function MemberForm({reservationResource,gymAdminId,assignedLocat
    const data={customFields,planItems,...Object.fromEntries(new FormData(event.currentTarget)),status:member?.status||'Active',profilePicture:member&&!photoChanged?undefined:photo,registrationToken:registration?.registrationToken};
    if(member){data.planId=planId;data.validFrom=from;data.validTo=to;}
    if(step==='details'){setStep('additional');return;}
-   if(step==='additional'){if((enrollmentState.loading||enrollmentState.error||enrollmentState.required&&!enrollmentState.verified)){setError('Verify the fingerprint scan on the assigned device before continuing.');return;}setStep('plan');return;}
+   if(step==='additional'){if((enrollmentState.loading||enrollmentState.error||enrollmentState.required&&!enrollmentState.verified)){setError('Complete biometric registration on the assigned device before continuing.');return;}setStep('plan');return;}
    if(!validPlanRows){setError('Enter each custom plan name, amount, duration and a valid discount');return;}
    const validated=validateMember(data);if(validated.error){setError(validated.error);return;}
    if(!member&&(!selectedPlan||selectedPlan.amount==null)){setError('Select a plan with an amount');return;}
    setDraft(data);setStep('payment');return;
   }
-  if(member){if(enrollmentState.loading||enrollmentState.error||enrollmentState.required&&!enrollmentState.verified){setError('Verify the fingerprint scan on the assigned device before saving.');setStep('additional');return;}if(!validPlanRows){setError('Check all plans and discounts');setStep('plan');return;}const data={customFields,planItems,...Object.fromEntries(new FormData(event.currentTarget)),status:member.status||'Active',profilePicture:photoChanged?photo:undefined,discountAmount:discount||0,planId,validFrom:from,validTo:to};const checked=validateMember(data);if(checked.error){setError(checked.error);setStep('details');return;}setBusy(true);try{await onSave(data);}catch(e){setError(e.message);}finally{setBusy(false);}return;}
-  if(enrollmentState.loading||enrollmentState.error||enrollmentState.required&&!enrollmentState.verified){setError('Verify the fingerprint scan on the assigned device before saving.');setStep('additional');return;}
+  if(member){if(enrollmentState.loading||enrollmentState.error||enrollmentState.required&&!enrollmentState.verified){setError('Complete biometric registration on the assigned device before saving.');setStep('additional');return;}if(!validPlanRows){setError('Check all plans and discounts');setStep('plan');return;}const data={customFields,planItems,...Object.fromEntries(new FormData(event.currentTarget)),status:member.status||'Active',profilePicture:photoChanged?photo:undefined,discountAmount:discount||0,planId,validFrom:from,validTo:to};const checked=validateMember(data);if(checked.error){setError(checked.error);setStep('details');return;}setBusy(true);try{await onSave(data);}catch(e){setError(e.message);}finally{setBusy(false);}return;}
+  if(enrollmentState.loading||enrollmentState.error||enrollmentState.required&&!enrollmentState.verified){setError('Complete biometric registration on the assigned device before saving.');setStep('additional');return;}
   if(!PAYMENT_MODES.includes(paymentMode)){setError('Select a payment mode');return;}
   if(/trainer/i.test(addon?.name||'')&&!trainerId){setError('Select a trainer from this location');return;}
   if(addonInvalid){setError('Select an add-on and save its amount');return;}

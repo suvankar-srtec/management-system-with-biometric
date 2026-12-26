@@ -1,13 +1,44 @@
 import {validateRemoteJob,validateEnrollmentResults} from '../lib/biometric-remote-enrollment.mjs';
 export function remoteEnrollmentStore(db,serial){
  db.exec(`CREATE TABLE IF NOT EXISTS remote_enrollment_commands(id INTEGER PRIMARY KEY,serial TEXT NOT NULL,pin TEXT NOT NULL,expires_at INTEGER NOT NULL,sent_at INTEGER,return_code INTEGER,result_synced INTEGER NOT NULL DEFAULT 0)`);
+ const columns=new Set(db.prepare('PRAGMA table_info(remote_enrollment_commands)').all().map(row=>row.name));
+ for(const [name,type] of [['method',"TEXT NOT NULL DEFAULT 'fingerprint'"],['face_seen_at','INTEGER'],['face_setup_id','INTEGER'],['face_setup_code','INTEGER']])if(!columns.has(name))db.exec(`ALTER TABLE remote_enrollment_commands ADD COLUMN ${name} ${type}`);
+ const pending="(return_code IS NULL OR (method='face' AND return_code=0 AND (face_seen_at IS NULL OR face_setup_code IS NULL)))";
  return {
-  receive(jobs){if(!Array.isArray(jobs)||jobs.length>20)throw Error('Invalid enrollment batch');const rows=jobs.map(validateRemoteJob),insert=db.prepare('INSERT INTO remote_enrollment_commands(id,serial,pin,expires_at) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING');for(const row of rows)insert.run(row.id,serial,row.pin,Date.parse(row.expiresAt));},
-  candidate(){db.prepare('UPDATE remote_enrollment_commands SET return_code=-999 WHERE serial=? AND return_code IS NULL AND expires_at<=?').run(serial,Date.now());if(db.prepare('SELECT id FROM remote_enrollment_commands WHERE serial=? AND sent_at IS NOT NULL AND return_code IS NULL LIMIT 1').get(serial))return null;return db.prepare('SELECT id,pin FROM remote_enrollment_commands WHERE serial=? AND sent_at IS NULL AND return_code IS NULL AND expires_at>? ORDER BY id LIMIT 1').get(serial,Date.now())||null;},
-  dispatch(job){const row=validateRemoteJob(job);const saved=db.prepare('UPDATE remote_enrollment_commands SET sent_at=?,expires_at=? WHERE id=? AND serial=? AND pin=? AND sent_at IS NULL AND return_code IS NULL').run(Date.now(),Date.parse(row.expiresAt),row.id,serial,row.pin);return saved.changes===1?`C:${row.id}:ENROLL_FP PIN=${row.pin}\tFID=1\tRETRY=1\tOVERWRITE=2\n`:null;},
+  receive(jobs){
+   if(!Array.isArray(jobs)||jobs.length>20)throw Error('Invalid enrollment batch');
+   const rows=jobs.map(validateRemoteJob),insert=db.prepare('INSERT INTO remote_enrollment_commands(id,serial,pin,expires_at,method) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING');
+   for(const row of rows)insert.run(row.id,serial,row.pin,Date.parse(row.expiresAt),row.method||'fingerprint');
+  },
+  candidate(){
+   db.prepare(`UPDATE remote_enrollment_commands SET return_code=-999 WHERE serial=? AND ${pending} AND expires_at<=?`).run(serial,Date.now());
+   if(db.prepare(`SELECT id FROM remote_enrollment_commands WHERE serial=? AND sent_at IS NOT NULL AND ${pending} LIMIT 1`).get(serial))return null;
+   return db.prepare('SELECT id,pin FROM remote_enrollment_commands WHERE serial=? AND sent_at IS NULL AND return_code IS NULL AND expires_at>? ORDER BY id LIMIT 1').get(serial,Date.now())||null;
+  },
+  dispatch(job){
+   const row=validateRemoteJob(job),method=row.method||'fingerprint',setupId=method==='face'?1900000000+(row.id%100000000):null;
+   const saved=db.prepare('UPDATE remote_enrollment_commands SET sent_at=?,expires_at=?,face_setup_id=? WHERE id=? AND serial=? AND pin=? AND method=? AND sent_at IS NULL AND return_code IS NULL').run(Date.now(),Date.parse(row.expiresAt),setupId,row.id,serial,row.pin,method);
+   if(saved.changes!==1)return null;
+   if(method==='face')return `C:${setupId}:DATA UPDATE USERINFO PIN=${row.pin}\tName=${row.pin}\tPri=0\nC:${row.id}:ENROLL_BIO TYPE=9\tNO=0\tPIN=${row.pin}\tRETRY=3\tOVERWRITE=0\tMODE=1\n`;
+   return `C:${row.id}:ENROLL_FP PIN=${row.pin}\tFID=1\tRETRY=1\tOVERWRITE=2\n`;
+  },
   decline(id){db.prepare('UPDATE remote_enrollment_commands SET return_code=-998,result_synced=1 WHERE id=? AND serial=? AND sent_at IS NULL').run(id,serial);},
-  acknowledge(id,code){validateEnrollmentResults([{id,returnCode:code}]);return db.prepare('UPDATE remote_enrollment_commands SET return_code=? WHERE id=? AND serial=? AND sent_at IS NOT NULL AND return_code IS NULL').run(code,id,serial).changes===1;},
-  results(){this.candidate();return db.prepare('SELECT id,return_code AS returnCode FROM remote_enrollment_commands WHERE serial=? AND return_code IS NOT NULL AND result_synced=0 ORDER BY id LIMIT 20').all(serial);},
+  acknowledge(id,code,command='ENROLL_FP'){
+   if(!Number.isSafeInteger(id)||!Number.isInteger(code)||Math.abs(code)>1000000000)return false;
+   if(['DATA','DATA UPDATE'].includes(command)){
+    const result=db.prepare("UPDATE remote_enrollment_commands SET face_setup_code=?,return_code=CASE WHEN ?<>0 THEN -1003 ELSE return_code END WHERE face_setup_id=? AND serial=? AND method='face' AND sent_at IS NOT NULL AND face_setup_code IS NULL AND (return_code IS NULL OR return_code=0) AND expires_at>?").run(code,code,id,serial,Date.now());return result.changes===1;
+   }
+   if(!['ENROLL_FP','ENROLL_BIO'].includes(command)||id<1000000000||id>=1900000000)return false;
+   validateEnrollmentResults([{id,returnCode:code}]);
+   return db.prepare('UPDATE remote_enrollment_commands SET return_code=? WHERE id=? AND serial=? AND method=? AND sent_at IS NOT NULL AND return_code IS NULL').run(code,id,serial,command==='ENROLL_BIO'?'face':'fingerprint').changes===1;
+  },
+  observeUpload(evidence){
+   let changed=0;for(const row of evidence)if(row.type===9&&/^[A-Za-z0-9_-]{1,64}$/.test(row.pin||''))changed+=db.prepare("UPDATE remote_enrollment_commands SET face_seen_at=? WHERE serial=? AND pin=? AND method='face' AND sent_at IS NOT NULL AND expires_at>? AND face_seen_at IS NULL AND (return_code IS NULL OR return_code=0)").run(Date.now(),serial,row.pin,Date.now()).changes;
+   return changed>0;
+  },
+  results(){
+   this.candidate();return db.prepare("SELECT id,return_code AS returnCode,method FROM remote_enrollment_commands WHERE serial=? AND return_code IS NOT NULL AND result_synced=0 AND (return_code<>0 OR method='fingerprint' OR face_seen_at IS NOT NULL AND face_setup_code=0) ORDER BY id LIMIT 20").all(serial).map(({method,...row})=>({...row,...(method==='face'&&row.returnCode===0?{faceCaptured:true}:{})}));
+  },
   confirm(rows){const update=db.prepare('UPDATE remote_enrollment_commands SET result_synced=1 WHERE id=? AND serial=? AND return_code=?');for(const row of rows)update.run(row.id,serial,row.returnCode);}
  };
 }
