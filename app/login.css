@@ -176,3 +176,10 @@
 @media(max-height:580px){.login-page.login-split{padding-top:18px;align-items:start}.login-orbit{height:300px}.login-showcase-caption{margin-top:16px}.login-showcase-caption h2{font-size:20px}}
 .login-page.login-split .login-forgot button{color:#514294!important;background:transparent!important}.login-page.login-split .login-form .login-submit{background:linear-gradient(100deg,#5846a5,#413582)!important;color:#fff!important}.login-page.login-split .login-forgot button:hover{color:#332363!important;text-decoration:underline}
 .login-page.login-split .login-brand-caption{font-size:clamp(16px,1.35vw,18px);font-weight:650;line-height:1.4;color:#4b416b;text-wrap:balance}
+
+/* Fit the sign-in composition and footer inside a laptop viewport. */
+.login-page.login-split{padding-top:20px;padding-bottom:12px;row-gap:12px;grid-template-rows:minmax(0,1fr) auto}
+@media(max-height:600px){.login-page.login-split{padding-top:12px;padding-bottom:10px;row-gap:10px}.login-split .login-panel-header{padding-top:18px}.login-split .login-form{padding-top:14px;padding-bottom:16px}.login-split .auth-intro{margin-bottom:16px}}
+@media(max-height:500px){.login-split .login-panel-header{padding-top:12px}.login-split .login-form{padding:12px 24px}.login-split .auth-intro{margin-bottom:10px}.login-page .auth-field{margin-top:10px}.login-split .login-form input{height:38px;min-height:38px}.login-page.login-split .login-form .login-submit{height:38px;min-height:38px;margin-top:8px}}
+@media(max-width:900px){.login-page.login-split{grid-template-rows:minmax(0,1fr) auto;padding:18px 16px 12px;row-gap:12px}}
+@media(max-height:440px){.login-page.login-split{grid-template-columns:minmax(0,430px);justify-content:center}.login-showcase{display:none}.login-split .login-panel{justify-self:center}.login-split .login-footer{max-width:430px;justify-self:center}}

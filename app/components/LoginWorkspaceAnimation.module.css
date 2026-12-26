@@ -3,3 +3,10 @@
 @media(max-width:1100px){.scene{font-size:90%}.workspace header{padding:12px 10px}.workspace header strong{font-size:11px}.workspace header small{font-size:8px}.content{padding:11px}.workspaceBody nav{width:35px;flex-basis:35px}.scanner{width:98px;padding:9px}.fingerprint{height:70px}.fingerprint>svg{width:42px;height:48px}.qrCard{width:85px;padding:9px}.member{padding:10px;gap:6px}.member strong,.payment strong{font-size:9px}.stats>div{padding:9px}.stats strong{font-size:22px}.bars{height:53px}.chart{padding:9px}.workspaceBody{min-height:255px}.entries>div{font-size:7px}.payment{bottom:-5%}.caption{font-size:10px;margin-top:35px}}
 @media(max-height:620px) and (min-width:901px){.scene{max-width:530px;min-height:400px;margin:auto;aspect-ratio:1.25}.caption{margin-top:22px}.member{top:0}.payment{bottom:-4%}}
 .workspace header .workspaceTitle{background:linear-gradient(100deg,#332953 20%,#9773e1 43%,#332953 65%);background-size:250% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;animation:workspace-title 3s linear infinite}.appIcon svg{animation:workspace-icon 4s ease-in-out infinite}@keyframes workspace-title{from{background-position:140% 0}to{background-position:-110% 0}}@keyframes workspace-icon{0%,100%{transform:rotate(0) scale(1)}50%{transform:rotate(8deg) scale(1.12)}}
+
+/* Scale the complete scene together so no floating card pushes the footer down. */
+.showcase{height:490px;--scene-width-scale:.9;--scene-height-scale:1}.scene{position:absolute;width:600px;height:500px;min-height:0;max-height:none;aspect-ratio:auto;top:0;left:50%;margin:0 0 0 -300px;transform:scale(min(var(--scene-width-scale),var(--scene-height-scale)));transform-origin:top center}.caption{position:absolute;left:0;right:0;bottom:0;margin-top:0}
+@media(max-width:1200px){.showcase{height:440px;--scene-width-scale:.8}}
+@media(max-width:1050px){.showcase{height:370px;--scene-width-scale:.65}}
+@media(max-height:600px){.showcase{height:410px;--scene-height-scale:.74}}
+@media(max-height:500px){.showcase{height:350px;--scene-height-scale:.62}}
