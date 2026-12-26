@@ -6,7 +6,7 @@ export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetc
  if(!db.prepare('PRAGMA table_info(punches)').all().some(row=>row.name==='cloud_synced_at'))db.exec('ALTER TABLE punches ADD COLUMN cloud_synced_at TEXT');
  const names=nameCommandStore(db,serial);
  const enrollments=remoteEnrollmentStore(db,serial);
- let busy=false,rerun=false,stopped=false,lastSync=null,lastError=null,configured=false,latestConfig=null,claimBusy=false;
+ let busy=false,rerun=false,stopped=false,lastSync=null,lastError=null,configured=false,latestConfig=null,claimBusy=false,lastEnrollmentPoll=0;
  async function sync(){
   if(stopped)return;if(busy){rerun=true;return;}busy=true;
   try{
@@ -33,13 +33,20 @@ export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetc
  const timer=setInterval(()=>void sync(),interval);timer.unref();
  const healthy=()=>!stopped&&configured&&!lastError&&lastSync&&Date.now()-Date.parse(lastSync)<60000;
  async function nextEnrollmentCommand(){
-  if(claimBusy||!healthy()||!latestConfig)return null;
-  const candidate=enrollments.candidate();if(!candidate)return null;claimBusy=true;
+  if(claimBusy||stopped)return null;
+  let candidate=enrollments.candidate();
+  // A lost wake must not leave enrollment waiting for the 15-second batch timer.
+  // Bound this fallback so an idle reader does not synchronize on every poll.
+  if((!healthy()||!latestConfig||!candidate)&&Date.now()-lastEnrollmentPoll>=5000){lastEnrollmentPoll=Date.now();await sync();candidate=enrollments.candidate();}
+  if(!healthy()||!latestConfig||!candidate||claimBusy||stopped)return null;claimBusy=true;
   try{
    const response=await fetcher(latestConfig.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+latestConfig.token,'X-Device-Serial':serial},body:JSON.stringify({events:[],enrollmentClaim:candidate.id})});
    if(!response.ok)return null;
-   const {enrollmentCommand}=await response.json();if(stopped)return null;
-   if(!enrollmentCommand){enrollments.decline(candidate.id);return null;}
+   const {enrollmentCommand,enrollmentPending}=await response.json();if(stopped)return null;
+   // A null approval can mean a temporary lifecycle lease, not cancellation.
+   // Retain the candidate and retry. The server rechecks cancellation/expiry on
+   // every claim; local expiry bounds retries and successful dispatch is one-shot.
+   if(!enrollmentCommand){if(enrollmentPending===false)enrollments.decline(candidate.id);return null;}
    if(enrollmentCommand.id!==candidate.id||enrollmentCommand.pin!==candidate.pin)throw Error('Mismatched enrollment approval');
    return enrollments.dispatch(enrollmentCommand);
   }catch{return null;}finally{claimBusy=false;}

@@ -1,8 +1,14 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {remoteEnrollmentStore} from '../scripts/biometric-remote-commands.mjs';
-import {validateRemoteJob,validateEnrollmentResults,claimRemoteEnrollment,syncRemoteEnrollments} from '../lib/biometric-remote-enrollment.mjs';
+import {validateRemoteJob,validateEnrollmentResults,claimRemoteEnrollment,syncRemoteEnrollments,remoteEnrollmentPending} from '../lib/biometric-remote-enrollment.mjs';
 const job={id:1000000000,pin:'700001',expiresAt:new Date(Date.now()+60000).toISOString()};
+
+test('pending approval distinguishes a temporary device lease from a cancelled or expired ticket',async()=>{
+ for(const pending of [true,false])assert.equal(await remoteEnrollmentPending(async(parts,...values)=>{
+  const query=parts.join('?');assert.deepEqual(values,[job.id,7]);assert.match(query,/t.expires_at>now\(\)/);assert.match(query,/j.dispatched_at IS NULL/);assert.match(query,/d.released_at IS NULL/);assert.match(query,/t.admin_id=d.admin_id AND t.location_id=d.location_id/);assert.doesNotMatch(query,/biometric_vault_jobs/);return [{pending}];
+ },{id:7},job.id),pending);
+});
 test('remote job validation allows only reserved numeric IDs and bounded result metadata',()=>{
  assert.deepEqual(validateRemoteJob(job),job);
  for(const patch of [{id:1},{id:1900000000},{pin:'D101'},{pin:'700001\n'},{expiresAt:'bad'}])assert.throws(()=>validateRemoteJob({...job,...patch}));

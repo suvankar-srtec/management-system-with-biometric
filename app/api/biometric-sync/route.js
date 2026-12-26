@@ -4,7 +4,7 @@ import {attendanceEnabled} from '../../../lib/organization-access.mjs';
 import {database} from '../../../lib/db';
 import {boundedJson,validatePunch} from '../../../lib/biometric-events.mjs';
 import {validateNameResults,syncDeviceNames} from '../../../lib/biometric-name-sync.mjs';
-import {validateEnrollmentResults,syncRemoteEnrollments,claimRemoteEnrollment} from '../../../lib/biometric-remote-enrollment.mjs';
+import {validateEnrollmentResults,syncRemoteEnrollments,claimRemoteEnrollment,remoteEnrollmentPending} from '../../../lib/biometric-remote-enrollment.mjs';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -21,7 +21,10 @@ export async function POST(request){
   if(!device.allowed||!attendanceEnabled({...device,role:'admin'},'biometric'))return reply({error:'Organization access is disabled'},403);
   let body,events,commandResults,enrollmentResults;
   try{body=await boundedJson(request);if(!Array.isArray(body.events)||body.events.length>100)throw new Error('Send at most 100 events');events=body.events.map(validatePunch);commandResults=validateNameResults(body.commandResults);enrollmentResults=validateEnrollmentResults(body.enrollmentResults);if(body.enrollmentClaim!==undefined&&(!Number.isInteger(body.enrollmentClaim)||body.enrollmentClaim<1000000000||body.enrollmentClaim>1899999999))throw Error('Invalid enrollment claim');}catch(error){return reply({error:error.message},400);}
-  if(body.enrollmentClaim!==undefined)return reply({enrollmentCommand:await claimRemoteEnrollment(sql,device,body.enrollmentClaim)});
+  if(body.enrollmentClaim!==undefined){
+   const enrollmentCommand=await claimRemoteEnrollment(sql,device,body.enrollmentClaim);
+   return reply({enrollmentCommand,...(!enrollmentCommand?{enrollmentPending:await remoteEnrollmentPending(sql,device,body.enrollmentClaim)}:{})});
+  }
   let capabilities=null;
   if(body.deviceCapabilities!==undefined){try{capabilities=normalizeDeviceCapabilities(body.deviceCapabilities);}catch{return reply({error:'Invalid device capabilities'},400);}}
   let contact=null;
