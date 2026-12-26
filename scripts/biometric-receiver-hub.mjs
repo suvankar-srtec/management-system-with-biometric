@@ -56,6 +56,7 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,databasePat
  server.detectedDevices=()=>contacts().map(({serial,lastContact})=>({serial,lastContact}));
  server.cancelDeviceWork=serial=>receivers.get(serial)?.cancelDeviceWork?.();
  server.hasDevice=serial=>receivers.has(serial);
+ server.deviceStatus=serial=>receivers.get(serial)?.receiverStatus()||null;
  server.removeDevice=serial=>{const receiver=receivers.get(serial);if(receiver){receivers.delete(serial);receiver.emit('close');}};
  server.configureDevice=(serial,configPath,databasePath)=>{if(!serialPattern.test(serial))throw Error('Invalid device serial');server.removeDevice(serial);add(serial,configPath,databasePath);};
  return server;

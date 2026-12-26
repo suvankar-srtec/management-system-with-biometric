@@ -5,6 +5,13 @@ import {once} from 'node:events';
 import WebSocket from 'ws';
 import {attachRestorationWake} from '../scripts/biometric-wake-socket.mjs';
 import {notifyBiometricWorker} from '../lib/biometric-wake.mjs';
+
+test('authenticated receiver diagnostics are read-only and strip private fields',async()=>{
+ const server=http.createServer(),token='a'.repeat(64);let wakes=0;
+ attachRestorationWake(server,{token,wake:()=>wakes++,status:serial=>{assert.equal(serial,'TEST');return {lastCommandPoll:null,lastUploadTable:'BIODATA',commandsEnabled:true,token:'PRIVATE',snapshot:'PRIVATE',cloudSync:{configured:true,lastError:null,pending:0,token:'PRIVATE'}};}});
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ try{const client=new WebSocket('ws://127.0.0.1:'+server.address().port+'/receiver-status',{headers:{Authorization:'Bearer '+token}});await once(client,'open');client.send(JSON.stringify({type:'status',serial:'TEST'}));const [message]=await once(client,'message');assert.equal(message.toString().includes('PRIVATE'),false);assert.equal(JSON.parse(message).status.lastUploadTable,'BIODATA');assert.equal(wakes,0);await once(client,'close');}finally{await new Promise(resolve=>server.close(resolve));}
+});
 test('only authenticated metadata-only WebSocket messages wake restoration',async()=>{
  const server=http.createServer(),token='a'.repeat(64);let count=0;attachRestorationWake(server,{token,wake:()=>count++});
  server.listen(0,'127.0.0.1');await once(server,'listening');const url='ws://127.0.0.1:'+server.address().port+'/restoration-wake';

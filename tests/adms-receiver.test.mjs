@@ -6,6 +6,15 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {createReceiver} from '../scripts/adms-receiver.mjs';
 
+test('new-reader BIODATA uploads are durably acknowledged and command polling can proceed',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-biodata-')),server=createReceiver({serial:'BIOREADER',databasePath:join(directory,'attendance.sqlite'),allowDeviceCommands:false});
+ try{server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+  const upload=()=>fetch(base+'/iclock/cdata?SN=BIOREADER&table=BIODATA',{method:'POST',body:'BIODATA Pin=TEST\tType=9\tTmp=synthetic\n'});
+  assert.equal(await(await upload()).text(),'OK: 1');assert.equal(await(await upload()).text(),'OK: 1');assert.equal(server.receiverStatus().biometricInbox.uploads,1);
+  assert.equal(await(await fetch(base+'/iclock/getrequest?SN=BIOREADER')).text(),'OK');assert.ok(server.receiverStatus().lastCommandPoll);assert.equal(server.receiverStatus().punches,0);
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});
+
 test('receiver requests and persists whitelisted capability metadata across restart without treating it as enrollment',async()=>{
  const directory=mkdtempSync(join(tmpdir(),'adms-capabilities-')),databasePath=join(directory,'attendance.sqlite');
  let server=createReceiver({serial:'CAPTEST',databasePath,allowDeviceCommands:false});

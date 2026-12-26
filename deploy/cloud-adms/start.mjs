@@ -78,7 +78,7 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
  server.registryStatus=()=>registry?.status();
  server.syncRegistry=()=>registry?.sync();
  server.on('close',()=>{registry?.stop();clearTimeout(testTimer);hub.emit('close');});
- attachRestorationWake(server,{token:wakeToken,discover:()=>hub.detectedDevices(),release:signal=>{const config=connections.find(config=>config.serial===signal.serial);if(config&&createHash('sha256').update(config.token).digest('hex')===signal.tokenHash)hub.cancelDeviceWork(signal.serial);void registry?.sync();},wake:()=>{void registry?.sync();hub.wakeRestorations();}});
+ attachRestorationWake(server,{token:wakeToken,discover:()=>hub.detectedDevices(),status:serial=>hub.deviceStatus(serial),release:signal=>{const config=connections.find(config=>config.serial===signal.serial);if(config&&createHash('sha256').update(config.token).digest('hex')===signal.tokenHash)hub.cancelDeviceWork(signal.serial);void registry?.sync();},wake:()=>{void registry?.sync();hub.wakeRestorations();}});
  return server;
 }
 

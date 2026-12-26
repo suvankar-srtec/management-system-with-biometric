@@ -5,6 +5,25 @@ is not part of the data path. It reuses the existing serial-specific receiver,
 SQLite retry store, private HTTPS cloud sync and server-side attendance mapping.
 It does not require the Next.js website to move away from Vercel.
 
+## Newer-reader upload compatibility
+
+`BIODATA` notifications are retained in an encrypted SQLite inbox before an
+`OK: count` acknowledgement is returned. Unsupported-upload retries can prevent
+some readers from reaching their command poll. These notifications do not verify
+enrollment, grant entry or imply that face-template copying is implemented.
+
+The inbox uses a serial-bound AES-GCM envelope and a random key in the adjacent
+`.biometric-key` file, created with owner-only permissions on the persistent
+receiver volume. Preserve that key and database together when backing up or
+moving the receiver. Missing/corrupt keys fail closed rather than overwriting
+saved data. Duplicate uploads are verified and deduplicated. Each reader is
+limited to 64 MiB of pending upload payloads; a full inbox refuses new uploads
+instead of silently deleting or acknowledging unsaved templates.
+
+Authenticated `/receiver-status` WebSocket diagnostics report contact time,
+actual command-poll time, queue/worker status and inbox counts. They do not
+return connection keys, identities, raw uploads or templates.
+
 ## Automatic cloud device registration
 
 Run `node scripts/migrate-biometric-registry.mjs` before deploying this version.
