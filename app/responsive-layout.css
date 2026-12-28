@@ -17,7 +17,14 @@ body .nav-brand-credit>span{display:block}
 body .nav-brand-credit .app-version{margin-top:3px;font-size:10px;line-height:1.35;font-weight:500}
 body .member-form-overlay .member-registration .member-additional-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 150px;align-content:start;gap:12px 18px}
 body .member-additional-grid .member-photo-field{grid-column:3;grid-row:1/span 3;align-self:start}
-body .member-additional-grid .member-identity-documents,body .member-additional-grid .member-custom-details{grid-column:1/span 2}
+body .member-additional-grid .member-identity-documents,body .member-additional-grid .member-custom-details,body .member-additional-grid .member-family-fields{grid-column:1/span 2}
+body .member-family-fields{display:grid;gap:10px;min-width:0}
+body .member-family-row{display:grid;grid-template-columns:minmax(100px,.7fr) minmax(0,1.3fr);gap:8px}
+body .member-family-row>div{min-width:0}
+body .member-id-dropdown-row{display:flex;align-items:end;gap:8px;max-width:440px}
+body .member-id-dropdown-row>div{flex:1;min-width:0}
+body .member-id-dropdown-row .member-identity-add{height:36px;min-width:36px;padding:4px;font-size:20px}
+body .member-identity-documents .member-identity-number{margin:8px 0 0;max-width:440px}
 body .member-additional-grid .compact-photo-upload{flex-direction:column;align-items:center;padding:8px;gap:7px;position:relative;height:auto!important;min-height:0!important;max-height:none!important}
 body .member-additional-grid .compact-photo-upload :is(.photo-placeholder,img){width:64px;height:64px;flex:0 0 64px;display:grid;place-items:center;border-radius:9px}
 body .member-additional-grid .compact-photo-upload .photo-select{width:100%;padding:7px;font-size:12px}
@@ -75,6 +82,8 @@ body .member-form-overlay .member-registration .member-additional-grid input:not
  :root[data-gym-theme] body .directory-panel table.member-directory-table>tbody>tr>td:nth-child(7){grid-area:7 / 1 / 8 / -1!important}
  body .member-form-overlay .member-registration .member-additional-grid{grid-template-columns:minmax(0,1fr) 104px;gap:12px}
  body .member-additional-grid .member-photo-field{grid-column:2;grid-row:1/span 2}
+ body .member-additional-grid .member-family-fields{grid-column:1;grid-row:1/span 2}
+ body .member-family-row{grid-template-columns:minmax(0,1fr);gap:4px}
  body .member-additional-grid .member-field:has(#memberMotherName){grid-column:1;grid-row:1}
  body .member-additional-grid .member-field:has(#memberFatherName){grid-column:1;grid-row:2}
  body .member-additional-grid :is(.member-identity-documents,.member-custom-details){grid-column:1/-1}

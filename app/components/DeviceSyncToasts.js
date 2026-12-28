@@ -4,29 +4,25 @@ import {createPortal} from 'react-dom';
 import {requestApi} from '../../lib/api-client.mjs';
 import {DEVICE_SYNC_EVENT,SYNC_TOAST_DURATION,transferProgress} from '../../lib/device-sync-progress.mjs';
 import styles from './DeviceSyncToasts.module.css';
+import {reconnectAttendance} from '../../lib/attendance-reconnect.mjs';
 
 export default function DeviceSyncToasts(){
  const [items,setItems]=useState([]),viewport=useRef(null);
  const dismiss=id=>setItems(previous=>previous.filter(item=>item.id!==id));
  useEffect(()=>{
-  let active=true,pending=false,cursor=null,lastCount=0,lastChange=0,batchId=null;
+  let active=true,pending=false,state={};
   const controller=new AbortController();
   async function pollAttendance(){
    if(pending||document.hidden)return;pending=true;
    try{
-    const result=await requestApi('attendance-sync-status'+(cursor===null?'':'?after='+cursor),'GET',undefined,{silent:true,signal:controller.signal});
-    if(!active||typeof result.cursor!=='string')return;
-    if(cursor===null){cursor=result.cursor;return;}
-    if(!result.received)return;
-    if(!batchId)batchId='attendance-'+Date.now();
-    if(lastCount!==result.received){lastCount=result.received;lastChange=Date.now();}
-    const complete=result.processed===result.received&&Date.now()-lastChange>=4000;
-    const item={id:batchId,source:'Biometric attendance',target:'This workspace',total:result.received,copied:result.processed,cancelled:0,attendance:true,phase:complete?'complete':'attendance',message:complete?'Attendance synced':result.processed+' / '+result.received+' received scans processed',...(complete?{finishedAt:Date.now()}:{})};
-    setItems(previous=>[...previous.filter(row=>row.id!==item.id),item]);
-    if(complete){cursor=result.cursor;batchId=null;lastCount=0;}
+    const cursors=Object.fromEntries(Object.entries(state).map(([id,row])=>[id,row.after]));
+    const result=await requestApi('attendance-sync-status?cursors='+encodeURIComponent(JSON.stringify(cursors)),'GET',undefined,{silent:true,signal:controller.signal});
+    if(!active||!Array.isArray(result.devices))return;
+    const update=reconnectAttendance(state,result.devices);state=update.next;
+    if(update.completed.length)setItems(previous=>[...previous,...update.completed]);
    }catch{}finally{pending=false;}
   }
-  void pollAttendance();const timer=setInterval(pollAttendance,2000);
+  void pollAttendance();const timer=setInterval(pollAttendance,5000);
   document.addEventListener('visibilitychange',pollAttendance);
   return()=>{active=false;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',pollAttendance);};
  },[]);
