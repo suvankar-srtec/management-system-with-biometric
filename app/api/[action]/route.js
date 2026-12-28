@@ -150,7 +150,7 @@ try {
  if(action==='supervisor-summary'){
   if(!u.location_id)return fail('Ask your organization admin to assign your location',403);
   if(req.method!=='GET')return fail('Method not allowed',405);
-  if(u.role!=='supervisor')return fail('Supervisor access required',403);
+  if(u.role!=='supervisor')return fail('Employee access required',403);
   const today=memberToday();
   const [summary]=await sql`SELECT count(*)::int AS "totalMembers",count(*) FILTER(WHERE joined>=date_trunc('month',${today}::date)::date AND joined<=${today}::date)::int AS "joinedThisMonth" FROM members WHERE archived_at IS NULL AND admin_id=${u.created_by} AND location_id=${u.location_id}`;
   return response(summary);
@@ -194,8 +194,8 @@ try {
   if(!['PATCH','DELETE'].includes(req.method))return fail('Method not allowed',405);
   const b=await req.json();if(!Number.isInteger(b.id)||b.id<1||b.id>2147483647)return fail('Invalid user',400);
   const [target]=await sql`SELECT id,role,phone,created_by,location_id FROM users WHERE id=${b.id}`;if(!target)return fail('User not found',404);
-  if(action==='supervisors'&&(target.role!=='supervisor'||ownSupervisor&&target.created_by!==u.id))return fail('Supervisor not found',404);
-  if(ownSupervisor&&b.gymAdminId!==undefined&&Number(b.gymAdminId)!==u.id)return fail('Supervisors must remain in your organization',403);
+  if(action==='supervisors'&&(target.role!=='supervisor'||ownSupervisor&&target.created_by!==u.id))return fail('Employee not found',404);
+  if(ownSupervisor&&b.gymAdminId!==undefined&&Number(b.gymAdminId)!==u.id)return fail('Employees must remain in your organization',403);
   if(target.role==='superadmin'&&!isMainSuperadmin(publicUser(u))&&target.id!==u.id)return fail('Only sp00 can manage other superadmins',403);
   if(req.method==='DELETE'){
    if(target.role==='superadmin')return fail('The superadmin account cannot be deleted',403);
@@ -294,7 +294,7 @@ try {
  }
  if(action==='members') {
  const includeArchived=new URL(req.url).searchParams.get('includeArchived')==='1';
-  if(u.role==='supervisor')return fail('Supervisor access is limited to the QR scanner and attendance sheet',403);
+  if(u.role==='supervisor')return fail('Employee access is limited to the QR scanner and attendance sheet',403);
   if(req.method==='PATCH'){
    if(!['admin','manager','superadmin'].includes(u.role))return fail('Admin access required',403);
    const b=await req.json();if(!Number.isInteger(b.id)||b.id<1)return fail('Invalid member',400);

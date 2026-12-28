@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {adminRecentActivity,recordGymScan} from '../lib/admin-recent-activity.js';
 import {gatePassApi} from '../lib/gate-pass-api.js';
 test('recent activity is scoped to the gym and limits scans to ten rows',async()=>{
- let count=0;const sql=async(strings,...values)=>{count++;const query=strings.join('?');if(query.includes('gym_scan_events')){assert.match(query,/LIMIT 10/);assert.deepEqual(values,[8,true,null]);return [];}if(query.includes('generate_series'))return [];if(query.includes('membership_payments')&&!query.includes('m.public_id AS')){assert.deepEqual(values,[8,true,null]);assert.match(query,/a.admin_id=/);assert.match(query,/LEFT JOIN gym_locations/);assert.match(query,/GROUP BY p.paid_on,p.method,l.id,l.name/);return [{date:'2026-11-01',method:'Cash',amount:'2000'}];}if(query.includes('m.public_id AS')){assert.deepEqual(values,[8,true,null]);assert.match(query,/m.archived_at IS NULL/);return [];}assert.equal(values[1],8);assert.match(query,/a.source IN \('qr','biometric'\)/);assert.match(query,/m.status='Active'/);assert.match(query,/m.valid_from<=\?::date/);assert.match(query,/m.valid_to>=\?::date/);return [{present:2,absent:1}];};
+ let count=0;const sql=async(strings,...values)=>{count++;const query=strings.join('?');if(query.includes('gym_scan_events')){assert.match(query,/LIMIT 10/);assert.match(query,/e.id>s.qr_after/);assert.match(query,/e.id>s.biometric_after/);assert.match(query,/dashboard_scan_resets/);assert.deepEqual(values,[8,true,null,8]);return [];}if(query.includes('generate_series'))return [];if(query.includes('membership_payments')&&!query.includes('m.public_id AS')){assert.deepEqual(values,[8,true,null]);assert.match(query,/a.admin_id=/);assert.match(query,/LEFT JOIN gym_locations/);assert.match(query,/GROUP BY p.paid_on,p.method,l.id,l.name/);return [{date:'2026-11-01',method:'Cash',amount:'2000'}];}if(query.includes('m.public_id AS')){assert.deepEqual(values,[8,true,null]);assert.match(query,/m.archived_at IS NULL/);return [];}assert.equal(values[1],8);assert.match(query,/a.source IN \('qr','biometric'\)/);assert.match(query,/m.status='Active'/);assert.match(query,/m.valid_from<=\?::date/);assert.match(query,/m.valid_to>=\?::date/);return [{present:2,absent:1}];};
  const response=await adminRecentActivity(new Request('https://gym.test/api/admin-recent-activity'),{role:'admin',id:8},sql);assert.equal(response.status,200);assert.equal(count,5);assert.deepEqual(await response.json(),{scans:[],attendance:[],revenue:[{date:'2026-11-01',method:'Cash',amount:'2000'}],members:[],summary:{present:2,absent:1}});
 });
 
@@ -11,7 +11,7 @@ test('live dashboard polls read attendance without repeating members or payment 
  const sql=async(strings,...values)=>{
   calls++;const query=strings.join('?');
   assert.doesNotMatch(query,/FROM membership_payments|AS "paidAmount"/);
-  if(query.includes('gym_scan_events')){assert.deepEqual(values,[8,true,null]);return [{id:'biometric-1',source:'Biometric'}];}
+  if(query.includes('gym_scan_events')){assert.deepEqual(values,[8,true,null,8]);return [{id:'biometric-1',source:'Biometric'}];}
   if(query.includes('generate_series'))return [{date:'2026-12-26',count:1}];
   return [{present:1,absent:0}];
  };

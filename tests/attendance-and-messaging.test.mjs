@@ -20,7 +20,7 @@ test('attendance detail includes stored in and out times without inventing an ou
 });
 test('recent scans combine QR and biometric history with isolated IDs and assigned scope',async()=>{
  const rows=[{id:'biometric-8',source:'Biometric',result:'Accepted',scannedAt:'2026-12-24T03:30:00Z'},{id:'qr-8',source:'QR',result:'Accepted',scannedAt:'2026-12-24T03:29:00Z'}];
- const response=await adminRecentActivity(new Request('https://app.test'),{role:'manager',id:3,created_by:8,location_id:4},async(parts,...values)=>{const query=parts.join('?');if(query.includes('gym_scan_events')){assert.match(query,/UNION ALL/);assert.match(query,/FROM biometric_events/);assert.match(query,/AT TIME ZONE 'Asia\/Kolkata'/);assert.match(query,/s.admin_id=e.admin_id/);assert.match(query,/e.location_id=s.location_id/);assert.deepEqual(values,[8,false,4]);return rows;}return [];});assert.deepEqual((await response.json()).scans,rows);
+ const response=await adminRecentActivity(new Request('https://app.test'),{role:'manager',id:3,created_by:8,location_id:4},async(parts,...values)=>{const query=parts.join('?');if(query.includes('gym_scan_events')){assert.match(query,/UNION ALL/);assert.match(query,/FROM biometric_events/);assert.match(query,/AT TIME ZONE 'Asia\/Kolkata'/);assert.match(query,/s.admin_id=e.admin_id/);assert.match(query,/e.location_id=s.location_id/);assert.deepEqual(values,[8,false,4,3]);assert.match(query,/r.user_id=/);return rows;}return [];});assert.deepEqual((await response.json()).scans,rows);
 });
 test('disabled messaging blocks direct sends and automatic payment messages but preserves registration email',async()=>{
  const user={id:8,role:'admin',organizationAccess:defaultOrganizationAccess()};
