@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {attendanceSyncStatusApi} from '../lib/attendance-sync-status-api.js';
+const req=after=>new Request('http://localhost/api/attendance-sync-status'+(after===undefined?'':'?after='+after));
+test('attendance sync baseline excludes historical records',async()=>{const r=await attendanceSyncStatusApi(req(),{id:8,role:'admin'},async()=>[{cursor:'123'}]);assert.deepEqual(await r.json(),{cursor:'123',received:0,processed:0});});
+test('attendance progress remains company scoped and only counts new records',async()=>{let query,params;const r=await attendanceSyncStatusApi(req('123'),{id:8,role:'admin'},async(parts,...values)=>{query=parts.join('?');params=values;return [{cursor:'126',received:3,processed:2}];});assert.match(query,/e.id>/);assert.match(query,/e.admin_id=/);assert.ok(params.includes(8));assert.ok(params.includes('123'));assert.deepEqual(await r.json(),{cursor:'126',received:3,processed:2});});
+test('attendance progress rejects invalid cursors and unauthorized roles',async()=>{const sql=()=>{throw Error('No queries expected');};for(const cursor of ['bad','-1','9223372036854775808'])assert.equal((await attendanceSyncStatusApi(req(cursor),{id:8,role:'admin'},sql)).status,400);assert.equal((await attendanceSyncStatusApi(req(),{id:9,role:'member'},sql)).status,403);});

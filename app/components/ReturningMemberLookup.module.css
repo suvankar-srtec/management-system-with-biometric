@@ -1,6 +1,16 @@
-.panel{grid-column:1/-1;min-width:0;padding:16px;border:1px solid var(--gym-border,#cedaeb);border-radius:10px;background:var(--gym-soft,#f5f8fd)}
-.panel h3{font-size:16px;margin:0 0 6px}.panel p{font-size:13px;line-height:1.6;margin:6px 0 12px}.matches{display:grid;gap:10px}.matches article{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--gym-border,#dce3ee);border-radius:8px;padding:12px;min-width:0}.matches article>div{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}.matches small{font-size:12px}.enrolled{color:#168044;font-size:13px;font-weight:600}.missing{font-size:13px;color:#6e7380}.panel .note{margin-top:12px}.panel button{white-space:normal;min-height:40px}
-@media(max-width:600px){.matches article{align-items:stretch;flex-direction:column}.matches button{width:100%}.panel{padding:12px}}
-.panel{background:#f6f9ff!important;color:#27415f!important;border-color:#d3e0f1}
-.panel h3,.panel strong{color:#27415f!important}.panel p,.panel small{color:#5c7089!important}.matches article{background:#fff!important;border-color:#dce3ee}
-.panel .enrolled{color:#178447!important}.panel .missing{color:#6e7380!important}
+.statusRow{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0;margin-top:6px;font-size:12px;line-height:1.5}
+.statusRow :global(.member-phone-error){margin:0;font-size:12px}
+.separator,.checking{color:#64748b!important}
+.available{color:#15803d!important;font-size:12px}
+.statusRow .existing{display:inline;padding:0;min-height:0!important;background:transparent!important;color:#dc2626!important;font-size:12px;font-weight:500;text-decoration:underline;text-underline-offset:2px}
+/* Semantic status colors take precedence over company button palettes. */
+@layer member-status{.statusRow button.existing{color:#dc2626!important;background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;padding:0!important;min-height:0!important}}
+.failed{color:#dc2626!important;font-size:12px}.failed button{padding:0 4px;background:transparent;color:inherit;font-size:12px;text-decoration:underline}
+.dialog{width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid #dce3ee;border-radius:14px;background:#fff;color:#243852;overflow:auto}
+.dialog::backdrop{background:#0006}
+.dialog>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid #e5e7eb}
+.dialog h2{margin:0;font-size:20px}.dialog>header button{width:36px;height:36px;flex:none;padding:0;font-size:22px}
+.matches{display:grid;gap:10px;padding:16px 20px}.matches article{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid #dce3ee;border-radius:8px;padding:12px;min-width:0}
+.matches article>div{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}.matches small{font-size:12px;color:#64748b}.enrolled{color:#15803d;font-size:12px}.missing{font-size:12px;color:#64748b}
+.matches button{white-space:normal;flex-shrink:0}.dialog>footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:12px 20px;border-top:1px solid #e5e7eb}
+@media(max-width:600px){.matches article{align-items:stretch;flex-direction:column}.matches button{width:100%}.dialog>header,.matches,.dialog>footer{padding:12px}}

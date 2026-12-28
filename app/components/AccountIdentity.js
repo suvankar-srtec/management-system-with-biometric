@@ -1,4 +1,5 @@
 import styles from './AccountIdentity.module.css';
-export default function AccountIdentity({user={},name=user.name||'Account'}){
- return <span className={styles.identity}><strong>{user.gymName||(user.role==='superadmin'?'Platform':'Organization')}</strong><small>{name}{user.userId&&<> · {user.userId}</>}</small></span>;
+import {accountRoleLabel} from '../../lib/account-role-label.mjs';
+export default function AccountIdentity({user={}}){
+ return <span className={styles.identity} data-account-identity=""><strong>{accountRoleLabel(user)}</strong><small>{user.userId||''}</small></span>;
 }

@@ -26,8 +26,8 @@ function PasswordDialog({admin,ready,onClose,onSaved,endpoint,kind,accountLabel}
   </form>
  </dialog>,document.body);
 }
-export default function AdminPasswordControl({admin,disabled=false,endpoint='admin-password',kind,accountLabel='admin'}){
+export default function AdminPasswordControl({admin,disabled=false,endpoint='admin-password',kind,accountLabel='admin',compact=false}){
  const [open,setOpen]=useState(false),[saved,setSaved]=useState(false);
  const ready=admin.passwordReady||saved;
- return <span className={styles.control}><span className={styles.label}>Password</span><input className={styles.mask} aria-label={'Password status for '+admin.userId} type="password" readOnly value={ready?'********':''} placeholder="Not set" tabIndex={-1}/><button type="button" className={'secondary '+styles.edit} disabled={disabled} aria-label={(ready?'Reset':'Set')+' password for '+admin.userId} title={ready?'Reset password':'Set password'} onClick={()=>setOpen(true)}><Pencil/></button>{saved&&<small role="status" className={styles.saved}>Updated</small>}{open&&<PasswordDialog endpoint={endpoint} kind={kind} accountLabel={accountLabel} admin={admin} ready={ready} onClose={()=>setOpen(false)} onSaved={()=>{setSaved(true);setOpen(false);}}/>}</span>;
+ return <span className={styles.control+(compact?' '+styles.compact:'')}><span className={styles.label}>Password</span><input className={styles.mask} aria-label={'Password status for '+admin.userId} type="password" readOnly value={ready?'********':''} placeholder="Not set" tabIndex={-1}/><button type="button" className={'secondary '+styles.edit} disabled={disabled} aria-label={(ready?'Reset':'Set')+' password for '+admin.userId} title={ready?'Reset password':'Set password'} onClick={()=>setOpen(true)}><Pencil/></button>{saved&&<small role="status" className={styles.saved}>Updated</small>}{open&&<PasswordDialog endpoint={endpoint} kind={kind} accountLabel={accountLabel} admin={admin} ready={ready} onClose={()=>setOpen(false)} onSaved={()=>{setSaved(true);setOpen(false);}}/>}</span>;
 }

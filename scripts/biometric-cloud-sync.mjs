@@ -27,6 +27,9 @@ export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetc
    try{names.receive(ack.nameUpdates||[]);enrollments.receive(ack.enrollmentCommands||[]);if(ack.commandResultsAccepted===true)names.confirm(commandResults);if(ack.enrollmentResultsAccepted===true)enrollments.confirm(enrollmentResults);const update=db.prepare('UPDATE punches SET cloud_synced_at=CURRENT_TIMESTAMP WHERE id=?');for(const row of rows)update.run(row.id);db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}
    lastSync=new Date().toISOString();lastError=null;latestConfig=config;
    if(rows.length)console.info('Biometric cloud sync complete',{records:rows.length});
+   // Drain a recovered backlog without waiting another interval per batch.
+   // Failures retain the remaining rows and return to the normal retry timer.
+   if(rows.length===100)rerun=true;
   }catch(error){lastError=error.message?.startsWith('Cloud returned HTTP')?error.message:'Cloud sync failed; local records retained';}
   finally{busy=false;if(rerun&&!stopped){rerun=false;queueMicrotask(()=>void sync());}}
  }

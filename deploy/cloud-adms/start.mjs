@@ -51,7 +51,7 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
   const response=await fetcher(url,options);if(!response.ok)return response;
   const body=await response.json();
   const serial=options?.headers?.['X-Device-Serial'];
-  return Response.json({...body,nameUpdates:[],...(!managed.has(serial)?{enrollmentCommands:[],enrollmentCommand:null}:{})},{status:response.status});
+  return Response.json({...body,...(!managed.has(serial)?{nameUpdates:[],enrollmentCommands:[],enrollmentCommand:null}:{})},{status:response.status});
  };
  const hub=createReceiverHub({primarySerial:connections[0].serial,primaryDatabasePath:databasePaths.get(connections[0].serial),databasePathFor:serial=>databasePaths.get(serial),configDirectory,cloudInterval,cloudFetcher:attendanceOnlyFetcher,createDeviceReceiver:options=>{
   if(!allowed.has(options.serial))throw Error('Device not enabled for this test');

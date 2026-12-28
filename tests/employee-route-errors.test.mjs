@@ -42,7 +42,7 @@ test('duplicate phone errors become JSON 409 rather than an empty server respons
   const query=strings.join('?');if(query.includes('JOIN sessions'))return [user];if(query.includes('FROM gym_locations'))return [{id:3,name:'Dum Dum',admin_id:8}];throw Error('PHONE_IN_USE');
  };
  const response=await handler(sql)(request(body),{params:{action:'employees'}});
- assert.equal(response.status,409);assert.match((await response.json()).error,/phone number.*registered/);
+ assert.equal(response.status,409);assert.equal((await response.json()).error,'Number already used');
 });
 test('employee role and detail read failures are caught by the API error boundary',async()=>{
  for(const action of ['employee-roles','employee-details']){

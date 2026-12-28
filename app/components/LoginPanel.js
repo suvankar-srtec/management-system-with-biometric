@@ -1,4 +1,5 @@
 'use client';
+import AppVersion from './AppVersion';
 import {MessageNotice,showMessage} from './MessagePopup';
 import {useEffect,useRef,useState} from 'react';
 import {requestApi} from '../../lib/api-client.mjs';
@@ -42,5 +43,5 @@ export default function LoginPanel({onSignIn,error,onClearError,busy:signingIn})
   {(localError||error)&&<MessageNotice>{localError||error}</MessageNotice>}{notice&&<MessageNotice>{notice}</MessageNotice>}
   <button className="login-submit" disabled={disabled}>{disabled?'Please wait…':{login:'Sign in',setup:'Send verification code',otp:'Verify code',password:'Save password'}[mode]}</button>
   {mode!=='login'&&<div className="login-links"><>{mode==='otp'&&<button type="button" disabled={disabled||cooldown>0} onClick={resend}>{cooldown?'Resend code in '+cooldown+'s':'Resend code'}</button>}<button type="button" disabled={disabled} onClick={()=>change('login')}>Back to sign in</button></></div>}
- </form></section><footer className="login-footer"><span>Version 1.0.0</span><span>Powered by Digigraptek</span></footer></div>;
+ </form></section><footer className="login-footer"><AppVersion/><span>Powered by Digigraptek</span></footer></div>;
 }

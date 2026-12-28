@@ -17,6 +17,17 @@ test('manual selection queues only source backups and never deletes source users
  const result=await manualSyncApi(request({sourceDeviceId:4,targetDeviceId:5,pins:['ME-42']}),{role:'admin',id:7},sql);assert.equal(result.status,202);assert.equal((await result.json()).queued,1);assert.equal(queries.length,1);assert.match(queries[0].text,/'backup'/);assert.match(queries[0].text,/copy_target_device_id/);assert.doesNotMatch(queries[0].text,/DELETE|\bremove\b|ciphertext/);assert.ok(queries[0].values.includes(42));
 });
 const job={id:1,device_id:4,copy_target_device_id:5,admin_id:7,location_id:3,subject_kind:'member',subject_id:42,pin:'ME-42'};
+test('sync tracking validates IDs and retains company scope without reading people',async()=>{
+ for(const ids of ['', '0','1,1','bad']){
+  const result=await manualSyncApi(new Request('https://app.test/api/biometric-manual-sync?adminId=7&transferIds='+ids),{role:'admin',id:7},()=>{throw Error('Unexpected query');});
+  assert.equal(result.status,400);
+ }
+ const calls=[];
+ const result=await manualSyncApi(new Request('https://app.test/api/biometric-manual-sync?adminId=7&source=4&transferIds=1,2'),{role:'admin',id:7},async(parts,...values)=>{calls.push({text:parts.join('?'),values});return calls.length===1?devices:[{id:1,status:'Copied'}];});
+ assert.equal(result.status,200);assert.equal(calls.length,2);
+ assert.match(calls[1].text,/q.admin_id=/);assert.match(calls[1].text,/q.id=ANY/);assert.ok(calls[1].values.includes(7));assert.ok(calls[1].values.some(value=>Array.isArray(value)&&value.join(',')==='1,2'));
+ assert.deepEqual((await result.json()).people,[]);
+});
 const snapshot=templateSnapshot({format:'zk-finger-vx10',serial:'SOURCE',pin:'ME-42',profile:{name:'Synthetic',password:'',card:'0',privilege:0,enabled:true},fingers:[{index:1,flag:1,length:4,template:'dGVz'}]},{serial:'SOURCE',pin:'ME-42'});
 test('confirmed backups are rebound and encrypted for the selected destination without exposing templates in SQL',async()=>{
  let destinationCiphertext,query;const sql=async(parts,...values)=>{const text=parts.join('?');if(text.startsWith('SELECT id,serial'))return [{id:5,serial:'TARGET',admin_id:7,location_id:3}];if(text.startsWith('SELECT ciphertext'))return [{ciphertext:sealTemplate(snapshot,vaultContext(job)),digest:snapshotDigest(snapshot),mobile_snapshot:'synthetic'}];query=text;destinationCiphertext=values.find(value=>typeof value==='string'&&value.length>100&&/^[a-f0-9]+$/.test(value));assert.ok(values.every(value=>value!==snapshot.fingers[0].template));return [{id:1}];};

@@ -42,6 +42,25 @@ test('cloud registry adds a second reader without restart, persists it, rotates 
  }finally{if(server?.listening)await stop();rmSync(directory,{recursive:true,force:true});}
 });
 
+test('managed cloud reader receives real display name and reports acknowledgement',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-cloud-name-'));let acknowledged=false;
+ const fetcher=async(url,options)=>{
+  if(new URL(url).pathname==='/api/biometric-vault')return Response.json({job:null});
+  const body=JSON.parse(options.body);
+  if(body.commandResults?.some(row=>row.id===53&&row.returnCode===0))acknowledged=true;
+  return Response.json({stored:body.events.length,commandResultsAccepted:true,nameUpdates:acknowledged?[]:[{id:53,pin:'ME-TEST-23',name:'Alice Smith'}]});
+ };
+ const server=createCloudTest({connections:[connection],managedSerials:[connection.serial],dataDirectory:directory,fetcher,cloudInterval:999999});
+ try{
+  server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+  let command='';for(let i=0;i<60;i++){command=await(await fetch(base+'/iclock/getrequest?SN=CLOUDTEST')).text();if(command.includes('Name=Alice Smith'))break;await new Promise(resolve=>setTimeout(resolve,10));}
+  assert.equal(command,'C:53:DATA UPDATE USERINFO PIN=ME-TEST-23\tName=Alice Smith\n');
+  await fetch(base+'/iclock/devicecmd?SN=CLOUDTEST',{method:'POST',body:'ID=53&Return=0&CMD=DATA'});
+  for(let i=0;i<60&&!acknowledged;i++)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(acknowledged,true);assert.equal(await(await fetch(base+'/iclock/getrequest?SN=CLOUDTEST')).text(),'OK');
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});
+
 test('cloud test validates private connections and strips Windows SDK settings',()=>{
  assert.deepEqual(cloudTestConnections(JSON.stringify([{...connection,deviceSdk:{enabled:true,host:'192.168.0.190',port:4370}}])),[{...connection,deviceSdk:{enabled:false}}]);
  for(const input of [[],[connection,connection],[{...connection,serial:'../escape'}],[{...connection,token:'short'}],[{...connection,url:'http://srtecbiometric.vercel.app/api/biometric-sync'}],[{...connection,url:'https://untrusted.test/api/biometric-sync'}]])assert.throws(()=>cloudTestConnections(JSON.stringify(input)));

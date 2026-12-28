@@ -30,6 +30,17 @@ test('unsupported or timed out commands report failure instead of showing a fals
   assert.deepEqual(store.results().map(row=>({...row})),[{id:1,returnCode:-1002},{id:2,returnCode:-999}]);
  }finally{db.close();}
 });
+
+test('renamed people and explicitly requeued names resend without changing fingerprints or access',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  const store=nameCommandStore(db,'TEST');
+  store.receive([{id:41,pin:'D101',name:'Alice'}]);store.next();store.acknowledge(41,0);store.confirm([{id:41,returnCode:0}]);
+  store.receive([{id:41,pin:'D101',name:'Alice Smith'}]);assert.equal(store.next(),'C:41:DATA UPDATE USERINFO PIN=D101\tName=Alice Smith\n');
+  assert.equal(store.next(),null);store.acknowledge(41,0);store.confirm([{id:41,returnCode:0}]);
+  store.receive([{id:41,pin:'D101',name:'Alice Smith'}]);assert.match(store.next(),/Name=Alice Smith/);
+  assert.equal(nameCommandStore(db,'OTHER').next(),null);
+ }finally{db.close();}
+});
 test('cloud results are scoped to the authenticated device and pending names to its company and branch',async()=>{
  let calls=0;const sql=async(strings,...values)=>{const query=strings.join('?');if(++calls===1){assert.match(query,/q.device_id=/);assert.equal(values.at(-1),7);return [];}assert.deepEqual(values,[7,8,3]);assert.match(query,/archived_at IS NULL/);return [{id:1,pin:'D101',name:'Alice'}];};
  assert.deepEqual(await syncDeviceNames(sql,{id:7,admin_id:8,location_id:3},[{id:1,returnCode:0}]),[{id:1,pin:'D101',name:'Alice'}]);

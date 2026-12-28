@@ -27,5 +27,6 @@ import './mobile-drawer-position.css';
 import './plan-editor.css';
 import './company-readability.css';
 import './company-color-scheme.css';
+import './responsive-layout.css';
 const systemTitleFont=localFont({src:[{path:'../assets/fonts/Oswald-Variable.ttf',weight:'200 700',style:'normal'}],variable:'--font-system-title',display:'swap',preload:false});
 export default function WorkspaceStyles(){useEffect(()=>{document.documentElement.classList.add(systemTitleFont.variable);return()=>document.documentElement.classList.remove(systemTitleFont.variable);},[]);return null;}
