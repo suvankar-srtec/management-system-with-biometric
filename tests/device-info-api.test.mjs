@@ -24,7 +24,7 @@ test('admin device info excludes IP and company while superadmin retains both',a
  const row={id:1,name:'Reader',serial:'TEST',branch:'Main',enabled:true,ip_address:'192.168.0.191',company:'Company',last_seen_at:'2026-12-22'};
  const admin=await deviceInfoApi(request,{role:'admin',id:13},async()=>[row]);
  assert.deepEqual((await admin.json()).devices,[{id:1,name:'Reader',serial:'TEST',branch:'Main',enabled:true,connectionStatus:'Configuring cloud'}]);
- const owner=await deviceInfoApi(request,{role:'superadmin',id:1},async()=>[row]);assert.deepEqual((await owner.json()).devices,[{...row,connectionStatus:'Configuring cloud',detectedIp:null}]);
+ const owner=await deviceInfoApi(request,{role:'superadmin',id:1},async()=>[row]);assert.deepEqual((await owner.json()).devices,[{...row,connectionStatus:'Configuring cloud',detectedIp:null,connectionState:'unknown'}]);
 });
 
 test('detected IP follows assigned and available readers without replacing a saved LAN address',async()=>{
