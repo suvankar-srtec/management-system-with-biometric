@@ -1,10 +1,17 @@
 ﻿import test from 'node:test';import assert from 'node:assert/strict';
 import {canUpgradePlan,fixedDateOfBirth,updateMemberWithUpgrade} from '../lib/member-upgrade.mjs';
 
+test('partial membership edits retain every current profile value and never create payments',async()=>{
+ let query,parameters,parts;const sql=async(strings,...values)=>{parts=strings;parameters=values;query=strings.join('?');return [{id:1}];};
+ await updateMemberWithUpgrade(sql,{user:{role:'admin'},gymId:2,branch:null,existing:{id:1},member:{planId:4,dob:'2000-01-01'},location:{id:3},picture:null,photoChanged:false,preserveProfile:true});
+ for(const column of ['name','email','location_id','trainer_id','mother_name','father_name','phone','gender','age','dob','address','identity_number','identity_type','additional_info','height_ft','weight_kg','status']){const index=parts.findIndex(part=>new RegExp('(?:SET |,)'+column+'=CASE WHEN $').test(part));assert.ok(index>=0,column);assert.equal(parameters[index],true,column);assert.ok(parts[index+1].startsWith(' THEN x.'+column+' ELSE '),column);}
+ assert.doesNotMatch(query,/INSERT INTO membership_payments|SET paid=/);
+});
+
 test('member edits preserve omitted optional ID and allow changing or clearing it',async()=>{
  for(const [identityNumber,expected] of [[undefined,'REF-OLD'],['REF-NEW','REF-NEW'],['','']]){
   let saved;
-  const sql=async(strings,...values)=>{const index=strings.findIndex(part=>part.endsWith('identity_number='));assert.ok(index>=0);saved=values[index];return [];};
+  const sql=async(strings,...values)=>{const index=strings.findIndex(part=>part.endsWith('THEN x.identity_number ELSE '));assert.ok(index>=0);saved=values[index];return [];};
   await updateMemberWithUpgrade(sql,{user:{role:'admin'},gymId:1,branch:null,existing:{id:3,identity_number:'REF-OLD'},member:{identityNumber},location:{id:2},photoChanged:false});
   assert.equal(saved,expected);
  }

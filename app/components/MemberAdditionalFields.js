@@ -18,7 +18,7 @@ export default function MemberAdditionalFields({rows,onChange,gymAdminId,active,
   if(row.fixed){onChange(previous=>[...previous,{key:'',value:''}]);return;}
   setSaving(true);
   try{const saved=await requestApi(endpoint,'POST',{name:key},{silent:true});onChange(previous=>[...previous.map((value,i)=>i===index?{...value,key:saved.name,fixed:true}:value),{key:'',value:''}]);}
-  catch(error){setError(error.message);}finally{setSaving(false);}
+  catch(error){if(error.status===409){try{const keys=await requestApi(endpoint,'GET',undefined,{silent:true});const saved=keys.find(row=>row.name.toLowerCase()===key.toLowerCase());if(!saved)throw error;onChange(previous=>[...previous.map((value,i)=>i===index?{...value,key:saved.name,fixed:true}:value),{key:'',value:''}]);}catch(failure){setError(failure.message);}}else setError(error.message);}finally{setSaving(false);}
  }
  return <section className="member-custom-details" aria-label="Additional details">
   {loading&&<small role="status">Loading saved keys...</small>}

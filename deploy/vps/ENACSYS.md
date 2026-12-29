@@ -1,0 +1,61 @@
+# enacsys.in: separate installation on the existing VPS
+
+Target: AlmaLinux 9, 66.116.244.194. Existing PM2 services and databases remain in place.
+Application directory: `/var/www/enacsys`. Proposed loopback web port: `3040`;
+recheck availability before starting. PM2 application name: `enacsys`.
+
+## Prepare the application
+
+Use the declared Node 26 runtime already installed on this server. Do not replace
+the global Node interpreter used by other websites.
+
+```bash
+test -x /opt/node-v26.14.0-linux-x64/bin/node &&
+export PATH=/opt/node-v26.14.0-linux-x64/bin:$PATH &&
+test ! -e /var/www/enacsys &&
+git clone --branch main --single-branch https://github.com/suvankar-srtec/management-system-with-biometric.git /var/www/enacsys &&
+cd /var/www/enacsys &&
+node --version &&
+npm ci --no-audit --no-fund
+```
+
+## Fresh database and private configuration
+
+The current application uses the Neon HTTP driver. Use a separate, new Neon
+project/database; a child branch cloned from production would contain existing
+records. Do not copy `.env.local` from any existing website.
+
+Store only the new database connection string in `/var/www/enacsys/.env.local`
+with mode 600. Set `APP_URL=https://enacsys.in` and
+`BIOMETRIC_APP_ORIGIN=https://enacsys.in`. Generate separate biometric backup and
+wake keys before configuring its dedicated receiver. Existing receiver keys,
+serial assignments and database URLs must not be reused automatically.
+
+Before schema setup, verify the selected database has no application tables.
+Supply `INITIAL_SUPERADMIN_PASSWORD` privately for the setup process; fresh setup
+refuses to seed an account without it. The first login ID is `sp00`. Existing
+superadmin passwords are preserved if setup is used on an initialized database.
+Never include the password in shell history, screenshots or repository files.
+
+## Release sequence
+
+1. Verify empty database target; initialize schema and the first superadmin.
+2. Build with Node 26, while existing sites continue serving traffic.
+3. Copy `public` and `.next/static` to the standalone output. Start the app with
+   its private environment, `HOSTNAME=127.0.0.1`, `PORT=3040`,
+   `NODE_ENV=production` and the deployed `APP_BUILD_SHA`.
+4. Check `/`, `/api/app-version`, and unauthenticated `/api/me` locally. Expected
+   statuses are 200, 200 and 401 respectively.
+5. Inspect existing Nginx virtual hosts. Add a separate host for `enacsys.in`
+   and `www.enacsys.in`, keeping forwarded host/protocol headers and disabling
+   proxy buffering. Test Nginx before reloading it.
+6. Issue HTTPS certificates after both names resolve to the VPS; verify renewal.
+   Test login and role access over HTTPS before considering the site ready.
+7. Configure a separate biometric receiver and persistent data directory. Assign
+   only the intended readers to the new installation; moving an existing reader
+   requires an explicit cutover because it currently serves another database.
+8. Save the verified PM2 process list for reboot persistence. Configure database
+   backups and any reminder scheduler for this installation separately.
+
+Do not reset the VPS, delete existing services, restore old business data into
+the fresh database, or repoint existing readers as part of the initial web setup.

@@ -1,0 +1,11 @@
+@layer field-confirmation{
+.field-autosave-feedback{min-width:0;font-size:13px}.field-autosave-feedback p{margin:4px 0;color:#b91c1c!important}.field-autosave-feedback small{color:#526579}
+body .field-autosave-form :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),textarea,select)[data-field-save-state=saved]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m4 10 4 4 8-9' fill='none' stroke='%2315803d' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-size:18px 18px!important;background-repeat:no-repeat!important;background-position:right 8px center!important;padding-right:32px!important}
+body .field-autosave-form select[data-field-save-state=saved]{background-position:right 27px center!important;padding-right:50px!important}
+body .field-autosave-form [data-field-save-state=error]{outline:1px solid #dc2626!important;outline-offset:2px!important}
+body .field-autosave-form :is(label,[data-autosave-box],.member-photo-field)[data-field-save-state=saved]::after{content:'✓';display:inline-block;margin-left:6px;color:#15803d!important;font-size:17px;font-weight:800}
+body .field-autosave-form input[type=hidden][data-field-save-state=saved]{display:none}
+
+body .field-autosave-form .user-editor-password input[data-field-save-state=saved]{background-position:right 42px center!important;padding-right:68px!important}
+
+}
