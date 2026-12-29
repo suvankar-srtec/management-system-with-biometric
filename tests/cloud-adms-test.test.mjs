@@ -18,7 +18,8 @@ test('empty registry starts without dummy readers and installs only authenticate
   server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
   assert.deepEqual(await(await fetch(base+'/readyz')).json(),{ok:true,mode:'cloud-registry'});
   assert.deepEqual((await(await fetch(base+'/health')).json()).devices,[]);
-  assert.equal((await fetch(base+'/iclock/getrequest?SN=NEWREADER')).status,503);
+  assert.equal(await(await fetch(base+'/iclock/getrequest?SN=NEWREADER')).text(),'OK');
+  const handshake=await(await fetch(base+'/iclock/cdata?SN=NEWREADER')).text();assert.match(handshake,/Delay=3/);assert.match(handshake,/Realtime=1/);assert.match(handshake,/TransTables=ATTLOG/);assert.equal((await fetch(base+'/iclock/cdata?SN=NEWREADER&table=ATTLOG',{method:'POST',body:'1\t2026-12-29 10:00:00\t0\t1\n'})).status,503);assert.equal((await(await fetch(base+'/health')).json()).devices.length,0);
   assert.equal((await(await fetch(base+'/health')).json()).detectedDevices[0].serial,'NEWREADER');
   const config={...connection,serial:'NEWREADER'};devices=[{id:1,config,tokenHash:createHash('sha256').update(config.token).digest('hex'),registered:false}];await server.syncRegistry();
   assert.equal((await fetch(base+'/iclock/getrequest?SN=NEWREADER')).status,200);

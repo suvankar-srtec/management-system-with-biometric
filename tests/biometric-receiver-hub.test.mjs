@@ -19,12 +19,12 @@ test('two devices are discovered separately and attendance stays isolated by ser
   const discovery=()=>fetch(base+'/discovery',{headers:{Origin:'https://srtecbiometric.vercel.app'}});
   assert.equal((await discovery()).status,409);
   assert.equal((await fetch(base+'/iclock/cdata?SN=FIRST')).status,200);
-  assert.equal((await fetch(base+'/iclock/cdata?SN=SECOND')).status,503);
+  assert.match(await(await fetch(base+'/iclock/cdata?SN=SECOND')).text(),/Delay=3/);assert.equal((await(await fetch(base+'/health')).json()).devices.some(device=>device.serial==='SECOND'),false);
   const detected=await(await discovery()).json();assert.deepEqual(detected.devices.map(device=>[device.serial,device.configured]),[['FIRST',true],['SECOND',false]]);assert.equal(detected.serial,undefined);
   assert.equal((await fetch(base+'/discovery',{headers:{Origin:'https://untrusted.test'}})).status,403);
   assert.equal((await fetch(base+'/iclock/cdata?SN=..%2Fevil')).status,400);
   writeFileSync(join(directory,'cloud-config-SECOND.json'),JSON.stringify(config('WRONG','b')));
-  await new Promise(resolve=>setTimeout(resolve,60));assert.equal((await fetch(base+'/iclock/cdata?SN=SECOND')).status,503);
+  await new Promise(resolve=>setTimeout(resolve,60));assert.match(await(await fetch(base+'/iclock/cdata?SN=SECOND')).text(),/Delay=3/);assert.equal((await(await fetch(base+'/health')).json()).devices.some(device=>device.serial==='SECOND'),false);
   writeFileSync(join(directory,'cloud-config-SECOND.json'),JSON.stringify(config('SECOND','b')));
   await new Promise(resolve=>setTimeout(resolve,60));assert.equal((await fetch(base+'/iclock/cdata?SN=SECOND')).status,200);
   for(const serial of ['FIRST','SECOND'])assert.equal((await fetch(base+'/iclock/cdata?SN='+serial+'&table=ATTLOG',{method:'POST',body:'12\t2026-12-21 12:30:00\t0\t1\n'})).status,200);

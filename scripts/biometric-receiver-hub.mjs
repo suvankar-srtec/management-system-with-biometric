@@ -48,7 +48,16 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,databasePat
   const serial=url.searchParams.get('SN');if(!serialPattern.test(serial||''))return send(400,{error:'Invalid device serial'});
   try{if(!inventory.remember(serial,req.socket.remoteAddress?.replace(/^::ffff:/,'')))return send(503,{error:'Device inventory capacity reached'});}catch{return send(503,{error:'Device inventory could not be stored; retry later'});}
   const receiver=receivers.get(serial);
-  if(!receiver){req.resume();return send(503,{error:'Device detected; register its private receiver connection file before syncing'});}
+  if(!receiver){
+   req.resume();
+   // Unassigned readers may keep a short heartbeat, but no records are acknowledged
+   // and no enrollment, restoration or other device commands are issued.
+   if(req.method==='GET'&&['/iclock/cdata','/iclock/getrequest'].includes(endpoint)){
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});
+    return res.end(endpoint==='/iclock/getrequest'?'OK':`GET OPTION FROM: ${serial}\nErrorDelay=3\nDelay=3\nTransInterval=1\nTransTables=ATTLOG\nRealtime=1\nEncrypt=0\n`);
+   }
+   return send(503,{error:'Device detected; register its private receiver connection file before syncing'});
+  }
   receiver.emit('request',req,res);
  });
  server.on('close',()=>{clearInterval(timer);try{inventory.save();}catch{console.error('Device inventory could not be saved');}for(const receiver of receivers.values())receiver.emit('close');});
