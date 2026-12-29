@@ -59,3 +59,19 @@ Never include the password in shell history, screenshots or repository files.
 
 Do not reset the VPS, delete existing services, restore old business data into
 the fresh database, or repoint existing readers as part of the initial web setup.
+
+## Dedicated receiver preparation
+
+Once the web deployment is verified, run
+`node deploy/vps/configure-enacsys-receiver.mjs` on the VPS. It verifies the
+running `enacsys` process matches the private database configuration, preserves
+the current web build SHA and any valid existing keys, and creates private
+backups before updating files. It never reads another website's configuration.
+The generated PM2 file contains exactly `enacsys` and `enacsys-adms`; act on each
+by `--only` so the web restart and receiver start remain explicit.
+
+The receiver listens on `127.0.0.1:8083`, keeps durable state in
+`/var/lib/enacsys-adms`, and starts with an empty registry. Add DNS and a separate
+HTTPS/WebSocket reverse proxy for `adms.enacsys.in`. Reader HTTP/ADMS connectivity
+must be planned separately for devices without TLS support; configuring the
+website wake socket alone does not establish physical reader contact.

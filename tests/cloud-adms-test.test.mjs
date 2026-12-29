@@ -4,10 +4,38 @@ import {mkdtempSync,rmSync,readdirSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {once} from 'node:events';
-import {createCloudTest,cloudTestConnections} from '../deploy/cloud-adms/start.mjs';
+import {createCloudTest,cloudTestConnections,isCloudReceiverEntry} from '../deploy/cloud-adms/start.mjs';
+import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import WebSocket from 'ws';
 const connection={serial:'CLOUDTEST',url:'https://srtecbiometric.vercel.app/api/biometric-sync',token:'a'.repeat(64)};
+
+test('empty registry starts without dummy readers and installs only authenticated assignments',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-empty-registry-'));let devices=[];
+ const fetcher=async(url,options)=>new URL(url).pathname==='/api/biometric-receiver-registry'?Response.json(options.method==='POST'?{registered:JSON.parse(options.body).registered.length}:{devices}):Response.json({stored:0,job:null});
+ const server=createCloudTest({connections:[],allowEmpty:true,appOrigin:'https://srtecbiometric.vercel.app',wakeToken:'b'.repeat(64),dataDirectory:directory,fetcher});
+ try{
+  server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+  assert.deepEqual(await(await fetch(base+'/readyz')).json(),{ok:true,mode:'cloud-registry'});
+  assert.deepEqual((await(await fetch(base+'/health')).json()).devices,[]);
+  assert.equal((await fetch(base+'/iclock/getrequest?SN=NEWREADER')).status,503);
+  assert.equal((await(await fetch(base+'/health')).json()).detectedDevices[0].serial,'NEWREADER');
+  const config={...connection,serial:'NEWREADER'};devices=[{id:1,config,tokenHash:createHash('sha256').update(config.token).digest('hex'),registered:false}];await server.syncRegistry();
+  assert.equal((await fetch(base+'/iclock/getrequest?SN=NEWREADER')).status,200);
+  assert.equal(JSON.parse(readFileSync(join(directory,'connections','cloud-config-NEWREADER.json'),'utf8')).receiverAllocationId,1);
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});
+test('empty registry requires opt-in, explicit origin and a valid private wake token',()=>{
+ assert.throws(()=>cloudTestConnections('[]'));
+ for(const options of [{},{appOrigin:'https://example.test'},{wakeToken:'a'.repeat(64)}])assert.throws(()=>createCloudTest({connections:[],allowEmpty:true,...options}),/Registry startup/);
+ assert.throws(()=>cloudTestConnections('[]','http://example.test',{allowEmpty:true}),/origin/);
+});
+test('cloud receiver starts under PM2 containers but never as an unrelated import',()=>{
+ const path=fileURLToPath(new URL('../deploy/cloud-adms/start.mjs',import.meta.url));
+ assert.equal(isCloudReceiverEntry({argv1:path,pmExecPath:''}),true);
+ assert.equal(isCloudReceiverEntry({argv1:'container.mjs',pmExecPath:path}),true);
+ assert.equal(isCloudReceiverEntry({argv1:'container.mjs',pmExecPath:'unrelated.mjs'}),false);
+});
 test('managed cloud reader receives enrollment immediately on wake and reports completion',async()=>{
  const directory=mkdtempSync(join(tmpdir(),'adms-cloud-enroll-'));
  const job={id:1000000001,pin:'ME-TEST-01',expiresAt:new Date(Date.now()+60000).toISOString()};let claimed=false,completed=false;

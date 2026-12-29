@@ -11,10 +11,10 @@ import {allocationDatabasePath} from '../../scripts/biometric-allocation-store.m
 import {createHash} from 'node:crypto';
 import {startReceiverRegistry} from '../../scripts/biometric-receiver-registry.mjs';
 
-export function cloudTestConnections(text,appOrigin='https://srtecbiometric.vercel.app'){
+export function cloudTestConnections(text,appOrigin='https://srtecbiometric.vercel.app',{allowEmpty=false}={}){
  if(typeof text!=='string'||Buffer.byteLength(text)>65536)throw Error('Private device connections required');
  let rows;try{rows=JSON.parse(text);}catch{throw Error('Invalid private device connections');}
- if(!Array.isArray(rows)||!rows.length||rows.length>100)throw Error('Configure between 1 and 100 devices');
+ if(!Array.isArray(rows)||!allowEmpty&&!rows.length||rows.length>100)throw Error('Configure between 1 and 100 devices');
  const serials=new Set(),expected=new URL(appOrigin);
  if(expected.protocol!=='https:'||expected.username||expected.password||expected.pathname!=='/'||expected.search||expected.hash)throw Error('Invalid application origin');
  return rows.map(row=>{
@@ -26,8 +26,9 @@ export function cloudTestConnections(text,appOrigin='https://srtecbiometric.verc
  });
 }
 
-export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudInterval=15000,appOrigin,restoreTest,managedSerials=[],wakeToken}){
- connections=cloudTestConnections(JSON.stringify(connections),appOrigin);
+export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudInterval=15000,appOrigin,restoreTest,managedSerials=[],wakeToken,allowEmpty=false}){
+ if(allowEmpty&&(!appOrigin||!/^[a-f0-9]{64}$/.test(wakeToken||'')))throw Error('Registry startup requires an explicit origin and private wake token');
+ connections=cloudTestConnections(JSON.stringify(connections),appOrigin,{allowEmpty});
  if(!Array.isArray(managedSerials)||managedSerials.some(serial=>!connections.some(config=>config.serial===serial)))throw Error('Select configured devices for cloud restoration');
  const managed=new Set(managedSerials);
  for(const config of connections)if(managed.has(config.serial))config.deviceAdms={enabled:true};
@@ -53,7 +54,7 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
   const serial=options?.headers?.['X-Device-Serial'];
   return Response.json({...body,...(!managed.has(serial)?{nameUpdates:[],enrollmentCommands:[],enrollmentCommand:null}:{})},{status:response.status});
  };
- const hub=createReceiverHub({primarySerial:connections[0].serial,primaryDatabasePath:databasePaths.get(connections[0].serial),databasePathFor:serial=>databasePaths.get(serial),configDirectory,cloudInterval,cloudFetcher:attendanceOnlyFetcher,createDeviceReceiver:options=>{
+ const hub=createReceiverHub({allowEmpty,primarySerial:connections[0]?.serial,primaryDatabasePath:databasePaths.get(connections[0]?.serial),databasePathFor:serial=>databasePaths.get(serial),configDirectory,cloudInterval,cloudFetcher:attendanceOnlyFetcher,createDeviceReceiver:options=>{
   if(!allowed.has(options.serial))throw Error('Device not enabled for this test');
   if(restoreTest?.serial===options.serial){transport=createAdmsTransport({serial:options.serial,onStatus:state=>console.info('ADMS controlled test phase',state)});testTimer=setTimeout(async()=>{
    try{if(Date.now()>=restoreTest.expiresAt)return;const result=await transport.invoke({serial:options.serial,pin:restoreTest.pin,action:restoreTest.action==='query'?'export':'restore',...(restoreTest.snapshot?{snapshot:restoreTest.snapshot}:{})});console.info('ADMS controlled test complete',{pin:restoreTest.pin,action:restoreTest.action,exists:result.exists,fingerprintCount:result.snapshot?.fingers.length,restored:result.restored});}
@@ -63,7 +64,7 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
   return createReceiver({...options,allowDeviceCommands:managed.has(options.serial),...(restoreTest?.serial===options.serial||managed.has(options.serial)?{admsTransport:transport,devicePollDelay:3}:{})});
  }});
  const server=http.createServer((request,response)=>{
-  if(request.url==='/readyz'&&request.method==='GET'){response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return response.end(JSON.stringify({ok:true,mode:managed.size?'cloud-restoration':'cloud-attendance-test'}));}
+  if(request.url==='/readyz'&&request.method==='GET'){response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return response.end(JSON.stringify({ok:true,mode:managed.size?'cloud-restoration':allowEmpty?'cloud-registry':'cloud-attendance-test'}));}
   hub.emit('request',request,response);
  });
  const registry=restoreTest?null:startReceiverRegistry({origin:appOrigin||'https://srtecbiometric.vercel.app',token:wakeToken,fetcher,install:raw=>{
@@ -82,15 +83,23 @@ export function createCloudTest({connections,dataDirectory,fetcher=fetch,cloudIn
  return server;
 }
 
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
- try{
-  const connections=cloudTestConnections(process.env.ADMS_CLOUD_CONFIGS,process.env.ADMS_APP_ORIGIN);
-  const port=Number(process.env.PORT||8081);if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid receiver port');
-  process.umask(0o077);
-  const restoreTest=process.env.ADMS_RESTORE_TEST?JSON.parse(process.env.ADMS_RESTORE_TEST):undefined;
-  const managedSerials=process.env.ADMS_MANAGED_SERIALS?JSON.parse(process.env.ADMS_MANAGED_SERIALS):[];
-  const server=createCloudTest({connections,dataDirectory:process.env.ADMS_DATA_DIR||'/var/lib/adms',appOrigin:process.env.ADMS_APP_ORIGIN,restoreTest,managedSerials,wakeToken:process.env.BIOMETRIC_WAKE_TOKEN});
-  server.listen(port,'0.0.0.0',()=>console.info('Cloud attendance test ready',{devices:connections.length,port}));
-  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close());
- }catch{console.error('Cloud receiver startup failed. Check private connection settings and the persistent data directory.');process.exitCode=1;}
+export function isCloudReceiverEntry({argv1=process.argv[1],pmExecPath=process.env.pm_exec_path}={}){
+ return [argv1,pmExecPath].some(path=>path&&import.meta.url===pathToFileURL(resolve(path)).href);
+}
+export function startCloudReceiver(settings=process.env){
+ const allowEmpty=settings.ADMS_ALLOW_EMPTY_REGISTRY==='true';
+ const connections=cloudTestConnections(settings.ADMS_CLOUD_CONFIGS,settings.ADMS_APP_ORIGIN,{allowEmpty});
+ const port=Number(settings.PORT||8081),host=settings.ADMS_BIND_HOST||'0.0.0.0';
+ if(!Number.isInteger(port)||port<1||port>65535||!['127.0.0.1','0.0.0.0','::1','::'].includes(host))throw Error('Invalid receiver binding');
+ process.umask(0o077);
+ const restoreTest=settings.ADMS_RESTORE_TEST?JSON.parse(settings.ADMS_RESTORE_TEST):undefined;
+ const managedSerials=settings.ADMS_MANAGED_SERIALS?JSON.parse(settings.ADMS_MANAGED_SERIALS):[];
+ const server=createCloudTest({connections,dataDirectory:settings.ADMS_DATA_DIR||'/var/lib/adms',appOrigin:settings.ADMS_APP_ORIGIN,restoreTest,managedSerials,wakeToken:settings.BIOMETRIC_WAKE_TOKEN,allowEmpty});
+ server.listen(port,host,()=>console.info('Cloud receiver ready',{devices:connections.length,port,host}));
+ for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>server.close());
+ return server;
+}
+if(isCloudReceiverEntry()){
+ try{startCloudReceiver();}
+ catch{console.error('Cloud receiver startup failed. Check private connection settings and the persistent data directory.');process.exitCode=1;}
 }

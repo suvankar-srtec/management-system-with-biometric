@@ -1,4 +1,18 @@
-# Temporary cloud-only ADMS attendance test
+# Cloud ADMS receiver
+
+## A fresh installation without assigned readers
+
+For an isolated new installation, set `ADMS_ALLOW_EMPTY_REGISTRY=true`,
+`ADMS_CLOUD_CONFIGS=[]`, an explicit HTTPS `ADMS_APP_ORIGIN`, and a private
+64-character hexadecimal `BIOMETRIC_WAKE_TOKEN` shared only with that website.
+This opt-in mode starts without a dummy serial and reports `cloud-registry`
+from `/readyz` until assigned readers are installed through the authenticated
+registry. Unknown readers can be discovered but receive no enrollment or user
+commands and no attendance acknowledgement until they are assigned.
+
+Set `ADMS_BIND_HOST=127.0.0.1` when using a VPS reverse proxy. The existing default
+binding remains `0.0.0.0` for container deployments. PM2's ESM container entry
+path is recognized as well as direct `node start.mjs` execution.
 
 This standalone Node.js service runs on a remote cloud container. The user's PC
 is not part of the data path. It reuses the existing serial-specific receiver,
@@ -56,7 +70,8 @@ obtains a fresh API approval before dispatching `ENROLL_FP` on the next device
 poll. A device success acknowledgement is required before verification turns
 green. Cancelled, expired, disabled or mismatched requests cannot be dispatched.
 Attendance-only readers and controlled restoration tests keep enrollment disabled.
-Name changes remain filtered in this cloud mode.
+Name changes remain filtered for attendance-only readers. Registry-managed
+readers receive approved display-name updates and report device acknowledgements.
 
 An explicitly authorized, short-lived `ADMS_RESTORE_TEST` secret can enable one
 controlled `query` or `restore` operation for a selected serial and User ID. The

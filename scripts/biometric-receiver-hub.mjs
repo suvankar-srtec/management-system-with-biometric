@@ -4,14 +4,14 @@ import {resolve} from 'node:path';
 const serialPattern=/^[A-Za-z0-9_-]{1,64}$/;
 const local=peer=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(peer);
 const origins=new Set(['https://srtecbiometric.vercel.app','https://management-system-with-biometric.vercel.app','http://localhost:3000']);
-export function createReceiverHub({primarySerial,primaryDatabasePath,databasePathFor,configDirectory=resolve('data/biometric'),createDeviceReceiver,cloudInterval=15000,cloudFetcher,probePath}){
- if(!serialPattern.test(primarySerial||''))throw Error('Set ADMS_DEVICE_SERIAL');
+export function createReceiverHub({primarySerial,primaryDatabasePath,databasePathFor,configDirectory=resolve('data/biometric'),createDeviceReceiver,cloudInterval=15000,cloudFetcher,probePath,allowEmpty=false}){
+ if((primarySerial||!allowEmpty)&&!serialPattern.test(primarySerial||''))throw Error('Set ADMS_DEVICE_SERIAL');
  const receivers=new Map(),seen=new Map();
  function add(serial,configPath,databasePath){
   if(receivers.has(serial))return;
   receivers.set(serial,createDeviceReceiver({serial,configPath,databasePath:databasePathFor?databasePathFor(serial):databasePath,cloudInterval,cloudFetcher,...(serial===primarySerial?{probePath}:{})}));
  }
- add(primarySerial,resolve(configDirectory,'cloud-config.json'),primaryDatabasePath);
+ if(primarySerial)add(primarySerial,resolve(configDirectory,'cloud-config.json'),primaryDatabasePath);
  function reload(){
   let files;try{files=readdirSync(configDirectory);}catch{return;}
   for(const file of files){
