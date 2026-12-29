@@ -24,5 +24,11 @@ test('admin device info excludes IP and company while superadmin retains both',a
  const row={id:1,name:'Reader',serial:'TEST',branch:'Main',enabled:true,ip_address:'192.168.0.191',company:'Company',last_seen_at:'2026-12-22'};
  const admin=await deviceInfoApi(request,{role:'admin',id:13},async()=>[row]);
  assert.deepEqual((await admin.json()).devices,[{id:1,name:'Reader',serial:'TEST',branch:'Main',enabled:true,connectionStatus:'Configuring cloud'}]);
- const owner=await deviceInfoApi(request,{role:'superadmin',id:1},async()=>[row]);assert.deepEqual((await owner.json()).devices,[{...row,connectionStatus:'Configuring cloud'}]);
+ const owner=await deviceInfoApi(request,{role:'superadmin',id:1},async()=>[row]);assert.deepEqual((await owner.json()).devices,[{...row,connectionStatus:'Configuring cloud',detectedIp:null}]);
+});
+
+test('detected IP follows assigned and available readers without replacing a saved LAN address',async()=>{
+ const sql=async parts=>{const text=parts.join('?');if(text.includes('DISTINCT ON'))return [{serial:'OFFLINE',name:'Offline',address:'192.168.1.20'}];if(text.includes("WHERE role='admin'"))return [{id:8,name:'Owner',public_id:'ad08'}];return [{id:1,admin_id:8,serial:'ASSIGNED',ip_address:'192.168.1.10'}];};
+ const response=await deviceInfoApi(request,{role:'superadmin',id:1},sql,{now:Date.parse('2026-12-29T10:00:00Z'),discover:async()=>[{serial:'ASSIGNED',lastContact:'2026-12-29T10:00:00Z',address:'192.0.2.5'},{serial:'OFFLINE',lastContact:'2026-12-28T10:00:00Z',address:'192.0.2.6'}]});
+ const body=await response.json();assert.equal(body.devices[0].detectedIp,'192.0.2.5');assert.equal(body.devices[0].ip_address,'192.168.1.10');assert.equal(body.availableDevices[0].detectedIp,'192.0.2.6');assert.equal(body.availableDevices[0].address,'192.168.1.20');assert.equal(body.availableDevices[0].connectionStatus,'Offline');
 });

@@ -1,5 +1,6 @@
 import {timingSafeEqual} from 'node:crypto';
 import {WebSocketServer} from 'ws';
+import {isIP} from 'node:net';
 export function attachRestorationWake(server,{token,wake,discover=()=>[],release=()=>{},status=()=>null}){
  if(!/^[a-f0-9]{64}$/.test(token||''))return;
  const expected=Buffer.from(token,'hex'),wss=new WebSocketServer({noServer:true,maxPayload:256,perMessageDeflate:false});
@@ -28,7 +29,7 @@ export function attachRestorationWake(server,{token,wake,discover=()=>[],release
    }
    if(request.url==='/device-discovery'){
     if(value.type!=='discover'||Object.keys(value).length!==1){client.close(1008);return;}
-    const devices=discover().slice(0,1024).map(({serial,lastContact})=>({serial,lastContact}));
+    const devices=discover().slice(0,1024).map(({serial,lastContact,address})=>({serial,lastContact,...(typeof address==='string'&&isIP(address)?{address}:{})}));
     client.send(JSON.stringify({devices}),()=>client.close(1000));return;
    }
    if(value.type!=='wake'||Object.keys(value).length!==1){client.close(1008);return;}
