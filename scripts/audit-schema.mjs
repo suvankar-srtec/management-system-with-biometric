@@ -1,3 +1,4 @@
+import {deviceHeartbeatAuditQuery} from './biometric-audit-telemetry.mjs';
 // Audit snapshots contain business data only; secrets and image bytes are never retained.
 export async function ensureAuditSchema(sql){
  await sql.transaction([
@@ -70,12 +71,7 @@ export async function ensureAuditSchema(sql){
    INSERT INTO audit_records(admin_id,gym_name,actor_id,actor_user_id,actor_name,source_table,entity,record_id,record_name,operation,before_data,after_data,event_key)
    VALUES(owner_id,COALESCE(owner_name,''),NULLIF(actor->>'id','')::integer,actor->>'userId',COALESCE(actor->>'name','System'),table_name,entity_name,subject_id,subject_name,event_operation,safe_old,safe_new,CASE WHEN event_operation='EXISTING' THEN table_name||':'||subject_id ELSE NULL END) ON CONFLICT(event_key) DO NOTHING;
   END $fn$`,
-  sql`CREATE OR REPLACE FUNCTION capture_business_audit() RETURNS TRIGGER LANGUAGE plpgsql AS $fn$
-  BEGIN
-   IF TG_OP='DELETE' THEN PERFORM record_business_audit(TG_TABLE_NAME,to_jsonb(OLD),TG_OP,to_jsonb(OLD),NULL);RETURN OLD;
-   ELSIF TG_OP='INSERT' THEN PERFORM record_business_audit(TG_TABLE_NAME,to_jsonb(NEW),TG_OP,NULL,to_jsonb(NEW));RETURN NEW;
-   ELSE PERFORM record_business_audit(TG_TABLE_NAME,to_jsonb(NEW),TG_OP,to_jsonb(OLD),to_jsonb(NEW));RETURN NEW;END IF;
-  END $fn$`,
+  deviceHeartbeatAuditQuery(sql),
   sql`DO $fn$ DECLARE item TEXT;BEGIN FOREACH item IN ARRAY ARRAY['member_queries','gym_subscriptions','lead_followups','lead_followup_edits','supplement_cart','gym_scan_events','member_measurements','gym_member_groups','gym_membership_addons','member_gate_passes','staff_gate_passes','phone_otp_challenges','member_otp_challenges','membership_renewal_reminders','gym_leads','staff_attendance','gym_supplements','supplement_orders','gym_videos','users','members','plans','gym_locations','membership_assignments','membership_payments','attendance','member_pictures','whatsapp_gate_pass_messages','sessions','member_sessions'] LOOP
    IF to_regclass(item) IS NULL THEN CONTINUE; END IF;
    EXECUTE format('DROP TRIGGER IF EXISTS business_audit ON %I',item);
