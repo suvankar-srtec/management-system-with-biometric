@@ -15,3 +15,12 @@ test('workspace removes disabled module lists and preserves enabled plan choices
 test('malformed persisted policy fails closed',()=>{const user={role:'admin',organizationAccess:{version:99}};assert.equal(organizationRoleError(user).code,'ROLE_DISABLED');assert.equal(canUseFeature(user,'members'),false);});
 
 test('company theme survives policy updates without changing role permissions',()=>{const policy=defaultOrganizationAccess();const saved=normalizeOrganizationAccess({...policy,theme:'skeuomorphism'});assert.deepEqual(saved.roles,policy.roles);assert.equal(saved.theme,'skeuomorphism');assert.throws(()=>normalizeOrganizationAccess({...policy,theme:'invalid'}));});
+
+test('disabled target roles remove management capabilities even when the admin feature remains selected',()=>{
+ const p=policy();p.roles.manager.enabled=false;p.roles.employee.enabled=false;p.roles.trainer.enabled=false;
+ const user={id:8,role:'admin',organizationAccess:p};
+ assert.ok(p.roles.admin.features.includes('employees'));assert.equal(canUseFeature(user,'employees'),false);assert.equal(canUseFeature(user,'managers'),false);
+ for(const action of ['supervisors','employee-details','employee-roles','managers'])assert.equal(organizationActionError(user,action)?.code,'FEATURE_DISABLED',action);
+ assert.deepEqual(filterWorkspaceAccess({members:[],plans:[],managers:[{id:1}],supervisors:[{id:2}]},user).supervisors,[]);
+ p.roles.trainer.enabled=true;assert.equal(canUseFeature(user,'employees'),true);assert.equal(canUseFeature(user,'managers'),false);
+});
