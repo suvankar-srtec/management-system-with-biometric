@@ -1,0 +1,18 @@
+import nextEnv from '@next/env';
+import {neon} from '@neondatabase/serverless';
+import {ensureAccountIdSchema} from './account-id-schema.mjs';
+import {accountEnrollmentDDL} from './biometric-account-id-schema.mjs';
+import {ensureBiometricEnrollmentSchema} from './biometric-enrollment-schema.mjs';
+nextEnv.loadEnvConfig(process.cwd());
+if(!process.env.DATABASE_URL)throw Error('DATABASE_NOT_CONFIGURED');
+const sql=neon(process.env.DATABASE_URL),queries=[];
+const capture=(parts,...values)=>({parts,values});
+capture.transaction=async rows=>{queries.push(...rows);};
+await ensureAccountIdSchema(capture);
+const accountQueries=queries.splice(0);
+await ensureBiometricEnrollmentSchema(capture);
+const binding=queries.find(row=>row.parts.join('').includes('CREATE OR REPLACE FUNCTION bind_biometric_enrollment('));
+if(!binding)throw Error('ENROLLMENT_BINDING_NOT_FOUND');
+const updates=[...accountQueries,...accountEnrollmentDDL(capture),binding];
+await sql.transaction(updates.map(({parts,values})=>sql(parts,...values)));
+console.log('Department ID support updated. Existing accounts, IDs, biometric links and attendance are preserved.');

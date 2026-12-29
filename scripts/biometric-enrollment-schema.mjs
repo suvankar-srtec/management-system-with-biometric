@@ -41,7 +41,7 @@ export async function ensureBiometricEnrollmentSchema(sql){
     IF matched<>1 THEN RAISE EXCEPTION 'BIOMETRIC_ENROLLMENT_SCOPE';END IF;
     IF ticket.account_prefix IS NOT NULL THEN
      IF person_kind='member' AND (ticket.account_prefix<>'ME' OR NOT EXISTS(SELECT 1 FROM members WHERE id=person_id AND public_id=ticket.pin)) THEN RAISE EXCEPTION 'BIOMETRIC_ENROLLMENT_SCOPE';END IF;
-     IF person_kind='staff' AND NOT EXISTS(SELECT 1 FROM users WHERE id=person_id AND public_id=ticket.pin AND (role='manager' AND ticket.account_prefix='MA' OR role='supervisor' AND ticket.account_prefix='EM')) THEN RAISE EXCEPTION 'BIOMETRIC_ENROLLMENT_SCOPE';END IF;
+     IF person_kind='staff' AND NOT EXISTS(SELECT 1 FROM users WHERE id=person_id AND public_id=ticket.pin AND (role='manager' AND ticket.account_prefix='MA' OR role='supervisor' AND (ticket.account_prefix='EM' OR ticket.account_prefix='TR' AND EXISTS(SELECT 1 FROM employee_roles r WHERE r.id=users.employee_role_id AND r.admin_id=gym AND lower(r.name)='trainer')))) THEN RAISE EXCEPTION 'BIOMETRIC_ENROLLMENT_SCOPE';END IF;
     END IF;
     IF EXISTS(SELECT 1 FROM biometric_mappings WHERE device_id=ticket.device_id AND pin=ticket.pin) THEN RAISE EXCEPTION 'BIOMETRIC_ALREADY_LINKED';END IF;
     INSERT INTO biometric_mappings(device_id,pin,admin_id,location_id,member_id,user_id) VALUES(ticket.device_id,ticket.pin,gym,branch,CASE WHEN person_kind='member' THEN person_id END,CASE WHEN person_kind='staff' THEN person_id END);

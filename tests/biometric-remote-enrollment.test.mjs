@@ -31,5 +31,5 @@ test('only a dispatched, timely device success verifies the bound ticket',async(
 });
 
 test('website User IDs are preserved exactly in enrollment commands',()=>{
- const db=new DatabaseSync(':memory:');try{const store=remoteEnrollmentStore(db,'TEST'),websiteJob={...job,pin:'ME-DIDE-02'};store.receive([websiteJob]);assert.equal(store.dispatch(websiteJob),'C:1000000000:ENROLL_FP PIN=ME-DIDE-02\tFID=1\tRETRY=1\tOVERWRITE=2\n');for(const pin of ['MA-DIDE-01','EM-DIDE-01'])assert.equal(validateRemoteJob({...job,pin}).pin,pin);for(const pin of ['AD-DIDE-01','ME-DIDE-02\tFID=9','ME-DIDE-02\nDELETE'])assert.throws(()=>validateRemoteJob({...job,pin}));}finally{db.close();}
+ const db=new DatabaseSync(':memory:');try{const store=remoteEnrollmentStore(db,'TEST'),websiteJob={...job,pin:'ME-DIDE-02'};store.receive([websiteJob]);assert.equal(store.dispatch(websiteJob),'C:1000000000:ENROLL_FP PIN=ME-DIDE-02\tFID=1\tRETRY=1\tOVERWRITE=2\n');for(const pin of ['MA-DIDE-01','EM-DIDE-01','TR-DIDE-01'])assert.equal(validateRemoteJob({...job,pin}).pin,pin);for(const pin of ['AD-DIDE-01','ME-DIDE-02\tFID=9','ME-DIDE-02\nDELETE'])assert.throws(()=>validateRemoteJob({...job,pin}));}finally{db.close();}
 });

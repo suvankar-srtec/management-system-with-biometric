@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultOrganizationAccess,normalizeOrganizationAccess,organizationRoles,canUseFeature,organizationRoleEnabled,organizationRoleError,organizationActionError,organizationCreationError,filterWorkspaceAccess} from '../lib/organization-access.mjs';
+import {defaultOrganizationAccess,normalizeOrganizationAccess,organizationRoles,canUseFeature,organizationRoleEnabled,organizationRoleError,organizationActionError,organizationCreationError,filterWorkspaceAccess,canUseScreen} from '../lib/organization-access.mjs';
 import {staffSessionError} from '../lib/session-records.mjs';
 import {memberAccessError} from '../lib/member-access.mjs';
 const policy=()=>defaultOrganizationAccess();
@@ -24,3 +24,5 @@ test('disabled target roles remove management capabilities even when the admin f
  assert.deepEqual(filterWorkspaceAccess({members:[],plans:[],managers:[{id:1}],supervisors:[{id:2}]},user).supervisors,[]);
  p.roles.trainer.enabled=true;assert.equal(canUseFeature(user,'employees'),true);assert.equal(canUseFeature(user,'managers'),false);
 });
+
+test('the merged Employee screen and department catalog remain available for manager-only access',()=>{const p=policy();p.roles.employee.enabled=false;p.roles.trainer.enabled=false;const user={role:'admin',organizationAccess:p};assert.equal(canUseScreen(user,'employees'),true);assert.equal(organizationActionError(user,'employee-roles'),null);assert.equal(organizationActionError(user,'employee-details'),null);assert.deepEqual(filterWorkspaceAccess({managers:[{id:2}],supervisors:[{id:3}]},user).managers,[{id:2}]);p.roles.manager.enabled=false;assert.equal(canUseScreen(user,'employees'),false);assert.equal(organizationActionError(user,'employee-roles').status,403);});

@@ -4,7 +4,7 @@ import {useEffect,useState} from 'react';
 import {organizationTheme} from '../../lib/organization-theme.mjs';
 import {organizationThemeOptions} from '../../lib/organization-theme-options.mjs';
 import styles from './preview.module.css';
-const navigation=[['Dashboard'],['Lead'],['Members','Add Member','View Member','View Plan'],['Media','Announcements','Videos'],['Manager','Add Manager','View Manager'],['Employee','Add Employee','View Employee'],['Reports','Membership Report','Payment Report','Attendance Report','Audit Report'],['Supplements','Products','Orders']];
+const navigation=[['Dashboard'],['Lead'],['Members','Add Member','View Member','View Plan'],['Media','Announcements','Videos'],['Employee','Add Employee','View Employee'],['Reports','Membership Report','Payment Report','Attendance Report','Audit Report'],['Supplements','Products','Orders']];
 const members=[['Aarav Sharma','+91 90000 10001','Main branch','Active'],['Priya Das','+91 90000 10002','Default branch','Active'],['Rohan Roy','+91 90000 10003','Main branch','Expiring soon']];
 function Sheet({headers,rows}){return <div className={styles.tableWrap}><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div>;}
 export default function ThemePreviewPage(){return <><WorkspaceStyles/><ThemePreviewPageContent/></>;}

@@ -5,7 +5,7 @@ export async function ensureAccountIdSchema(sql){
   sql`CREATE OR REPLACE FUNCTION gym_new_account_id(prefix TEXT,gym INTEGER,location INTEGER) RETURNS TEXT LANGUAGE plpgsql VOLATILE AS $$
   DECLARE company_code TEXT; location_code TEXT; scope TEXT; number TEXT;
   BEGIN
-   IF prefix NOT IN ('MA','EM','ME') THEN RAISE EXCEPTION 'INVALID_ACCOUNT_TYPE';END IF;
+   IF prefix NOT IN ('MA','EM','TR','ME') THEN RAISE EXCEPTION 'INVALID_ACCOUNT_TYPE';END IF;
    SELECT regexp_replace(upper(COALESCE(NULLIF(gym_name,''),name)),'[^A-Z0-9]','','g') INTO company_code FROM users WHERE id=gym AND role='admin';
    SELECT regexp_replace(upper(name),'[^A-Z0-9]','','g') INTO location_code FROM gym_locations WHERE id=location AND admin_id=gym;
    IF company_code IS NULL OR location_code IS NULL THEN RAISE EXCEPTION 'INVALID_GYM_LOCATION';END IF;
@@ -14,7 +14,7 @@ export async function ensureAccountIdSchema(sql){
    RETURN prefix||'-'||scope||'-'||CASE WHEN length(number)<2 THEN lpad(number,2,'0') ELSE number END;
   END; $$`,
   sql`CREATE OR REPLACE FUNCTION gym_user_id_trigger() RETURNS TRIGGER LANGUAGE plpgsql AS $$ BEGIN
-   IF NEW.role IN ('manager','supervisor') AND (NEW.public_id IS NULL OR NEW.public_id ~ '^(mgr|sup)[0-9]+$') THEN NEW.public_id:=gym_new_account_id(CASE WHEN NEW.role='manager' THEN 'MA' ELSE 'EM' END,NEW.created_by,NEW.location_id);
+   IF NEW.role IN ('manager','supervisor') AND (NEW.public_id IS NULL OR NEW.public_id ~ '^(mgr|sup)[0-9]+$') THEN NEW.public_id:=gym_new_account_id(CASE WHEN NEW.role='manager' THEN 'MA' WHEN EXISTS(SELECT 1 FROM employee_roles WHERE id=NEW.employee_role_id AND admin_id=NEW.created_by AND lower(name)='trainer') THEN 'TR' ELSE 'EM' END,NEW.created_by,NEW.location_id);
    ELSIF NEW.public_id IS NULL THEN NEW.public_id:=CASE NEW.role WHEN 'superadmin' THEN gym_next_public_id('sp','gym_superadmin_ids') ELSE gym_next_public_id('ad','gym_admin_ids') END;
    END IF;RETURN NEW;
   END; $$`,

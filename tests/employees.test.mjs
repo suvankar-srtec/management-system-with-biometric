@@ -90,9 +90,10 @@ test('Trainer is an employee role using supervisor access and its own saved desi
   return [{id:9,public_id:'EM-FIDU-01',role:'supervisor',employee_role_id:7,created_by:8,location_id:3}];
  };
  const response=await employeesApi(req('POST',{...details,accountType:'employee',employeeRoleName:'Trainer'}),manager,sql);
- assert.equal(response.status,201);const person=await response.json();assert.equal(person.userType,'EM');assert.equal(person.employeeRoleName,'Trainer');assert.equal(person.role,'supervisor');
+ assert.equal(response.status,201);const person=await response.json();assert.equal(person.userType,'TR');assert.equal(person.employeeRoleName,'Trainer');assert.equal(person.role,'supervisor');
 });
-test('employee forms cannot select Manager or an unrelated custom role',async()=>{
+test('the merged form accepts company departments and rejects mismatched account access',async()=>{
  assert.equal((await employeesApi(req('POST',{...details,role:'manager',accountType:'employee'}),manager,async()=>{throw Error('Unexpected query');})).status,400);
- assert.equal((await employeesApi(req('POST',{...details,employeeRoleId:5,accountType:'employee'}),manager,async()=>{throw Error('Unexpected query');})).status,400);
+ const sql=async(parts)=>{const query=parts.join('?');if(query.includes('FROM employee_roles'))return [{id:5,name:'Reception',base_role:'supervisor'}];return [{id:9,role:'supervisor',employee_role_id:5,public_id:'EM-FIDU-02',created_by:8,location_id:3}];};
+ const response=await employeesApi(req('POST',{...details,employeeRoleId:5,accountType:'employee'}),manager,sql);assert.equal(response.status,201);assert.equal((await response.json()).employeeRoleName,'Reception');
 });

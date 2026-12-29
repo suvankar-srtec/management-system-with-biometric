@@ -11,7 +11,7 @@ test('employee view rejects unauthorized roles, invalid IDs and missing manager 
 test('employee view scopes manager to gym and branch and derives attendance for today',async()=>{
  const sql=async(strings,...values)=>{
   const query=strings.join('?');assert.match(query,/staff_attendance/);assert.match(query,/a.location_id=u.location_id/);assert.match(query,/u.role IN \('manager','supervisor'\)/);
-  assert.deepEqual(values.slice(1),[9,false,8,false,3]);
+  assert.deepEqual(values.slice(1),[9,true,true,false,8,false,3]);
   return [{id:9,name:'Employee',phone:'+919831134311',email:'staff@example.com',locationName:'Assigned branch',attendanceStatus:'Absent'}];
  };
  const response=await employeeDetails(request(9),{role:'manager',created_by:8,location_id:3},sql);

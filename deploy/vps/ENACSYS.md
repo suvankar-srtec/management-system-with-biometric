@@ -88,3 +88,17 @@ The four authenticated WebSocket paths must proxy to the receiver in the
 Enacsys HTTPS virtual host before discovery and notifications can work.
 Verify the receiver locally and configure the VPS firewall before changing any
 reader's address or port.
+
+## Employee departments and Trainer IDs
+
+Manager, Employee and Trainer creation uses the Employee menu. New Trainer
+accounts use `TR` IDs; Manager and Employee accounts retain `MA` and `EM`.
+Existing IDs and biometric mappings are preserved when departments change.
+Custom departments are scoped to the company and use an Employee or Manager
+access template, subject to the company's enabled roles and features.
+
+After pulling this update, run `node scripts/update-department-schema.mjs`
+from `/var/www/enacsys` before restarting the application. This applies the
+ID functions and enrollment prefix constraint in one transaction; it does not
+reset accounts or attendance. Rebuild the web application and restart both
+`enacsys` and `enacsys-adms` so the receiver accepts Trainer enrollment IDs.
