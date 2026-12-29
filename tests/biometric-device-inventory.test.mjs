@@ -17,3 +17,6 @@ test('contact telemetry is batched without changing first-contact durability and
   writeFileSync(file,'broken');assert.throws(()=>createDeviceInventory(file),/INVALID_DEVICE_INVENTORY/);assert.equal(readFileSync(file,'utf8'),'broken');
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
+test('renaming a known offline reader persists through future contact and receiver restart',()=>{
+ const directory=mkdtempSync(join(tmpdir(),'device-name-')),file=join(directory,'inventory.json');try{const inventory=createDeviceInventory(file);assert.equal(inventory.rename('UNKNOWN','Name'),false);inventory.remember('READER','192.0.2.1');assert.equal(inventory.rename('READER','Reception'),true);inventory.remember('READER','192.0.2.2');assert.equal(createDeviceInventory(file).list()[0].name,'Reception');assert.equal(inventory.rename('READER','\n'),false);}finally{rmSync(directory,{recursive:true,force:true});}
+});

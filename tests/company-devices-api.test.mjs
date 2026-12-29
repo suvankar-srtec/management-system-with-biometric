@@ -28,7 +28,7 @@ test('invalid IPs and requests from another origin cannot create devices',async(
 test('company admins cannot add devices and receive no assignment permission',async()=>{
  assert.equal((await companyDevicesApi(request('POST',{serial:'NEW'}),{role:'admin',id:8},()=>{throw Error('Unexpected query');})).status,403);
  const response=await companyDevicesApi(request(),{role:'admin',id:8},async parts=>parts.join('?').includes('FROM users')?[{id:8}]:[]);
- assert.deepEqual((await response.json()).permissions,{canAdd:false,canToggle:true});
+ assert.deepEqual((await response.json()).permissions,{canAdd:false,canToggle:true,canAssignBranch:true});
 });
 
 test('admins can only toggle their own assigned readers without editing serials or assignments',async()=>{

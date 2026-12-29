@@ -62,7 +62,8 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,databasePat
  });
  server.on('close',()=>{clearInterval(timer);try{inventory.save();}catch{console.error('Device inventory could not be saved');}for(const receiver of receivers.values())receiver.emit('close');});
  server.wakeRestorations=()=>{for(const receiver of receivers.values())receiver.wakeRestoration?.();};
- server.detectedDevices=()=>contacts().map(({serial,lastContact,address})=>({serial,lastContact,address}));
+ server.detectedDevices=()=>contacts().map(({serial,lastContact,address,name})=>({serial,lastContact,address,...(name?{name}:{})}));
+ server.renameDetectedDevice=(serial,name)=>inventory.rename(serial,name);
  server.cancelDeviceWork=serial=>receivers.get(serial)?.cancelDeviceWork?.();
  server.hasDevice=serial=>receivers.has(serial);
  server.deviceStatus=serial=>receivers.get(serial)?.receiverStatus()||null;
