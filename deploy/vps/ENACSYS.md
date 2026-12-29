@@ -75,3 +75,16 @@ The receiver listens on `127.0.0.1:8083`, keeps durable state in
 HTTPS/WebSocket reverse proxy for `adms.enacsys.in`. Reader HTTP/ADMS connectivity
 must be planned separately for devices without TLS support; configuring the
 website wake socket alone does not establish physical reader contact.
+
+## Direct-IP receiver alternative
+
+For readers using the VPS IP and a dedicated port, use
+`node deploy/vps/configure-enacsys-biometric.mjs` instead of the subdomain helper
+above. Do not run both configurations. The direct-IP helper preserves the
+running web release, configures `0.0.0.0:8083` and uses
+`wss://enacsys.in/restoration-wake` for private application notifications.
+Its separate PM2 receiver file is `/etc/enacsys/receiver.config.js`.
+The four authenticated WebSocket paths must proxy to the receiver in the
+Enacsys HTTPS virtual host before discovery and notifications can work.
+Verify the receiver locally and configure the VPS firewall before changing any
+reader's address or port.

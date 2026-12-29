@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parseEnv} from 'node:util';
 import {configureEnacsysReceiver} from '../deploy/vps/configure-enacsys-biometric.mjs';
-function fixture(){const directory=mkdtempSync(join(tmpdir(),'enacsys-config-')),options={appDirectory:join(directory,'app'),privateDirectory:join(directory,'private'),dataDirectory:join(directory,'data')};mkdirSync(options.appDirectory);const file=join(options.appDirectory,'.env.local');writeFileSync(file,'DATABASE_URL=postgresql://synthetic.invalid/new\nAPP_URL=https://enacsys.in\nBIOMETRIC_APP_ORIGIN=https://enacsys.in\n');return {directory,options,file};}
+function fixture(){const directory=mkdtempSync(join(tmpdir(),'enacsys-config-')),options={webBuildSha:'4'.repeat(40),appDirectory:join(directory,'app'),privateDirectory:join(directory,'private'),dataDirectory:join(directory,'data')};mkdirSync(options.appDirectory);const file=join(options.appDirectory,'.env.local');writeFileSync(file,'DATABASE_URL=postgresql://synthetic.invalid/new\nAPP_URL=https://enacsys.in\nBIOMETRIC_APP_ORIGIN=https://enacsys.in\n');return {directory,options,file};}
 test('Enacsys receiver generates matching private keys, preserves the database and retains keys on rerun',()=>{
  const {directory,options,file}=fixture();try{
   assert.equal(configureEnacsysReceiver(options).receiverPort,8083);
