@@ -28,7 +28,7 @@ export function attachRestorationWake(server,{token,wake,discover=()=>[],release
    }
    if(request.url==='/device-discovery'){
     if(value.type!=='discover'||Object.keys(value).length!==1){client.close(1008);return;}
-    const devices=discover().slice(0,64).map(({serial,lastContact})=>({serial,lastContact}));
+    const devices=discover().slice(0,1024).map(({serial,lastContact})=>({serial,lastContact}));
     client.send(JSON.stringify({devices}),()=>client.close(1000));return;
    }
    if(value.type!=='wake'||Object.keys(value).length!==1){client.close(1008);return;}

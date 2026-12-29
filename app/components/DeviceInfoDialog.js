@@ -5,8 +5,10 @@ import styles from './DeviceInfoDialog.module.css';
 import CompanyDevices from './CompanyDevices';
 import ManualDeviceSync from './ManualDeviceSync';
 import {confirmMessage} from './MessagePopup';
+import SuperadminDeviceInfo from './SuperadminDeviceInfo';
 export function DeviceInfoIcon(){return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 6h6m-6 3h6m-6 4v3m3-3v3m3-3v3m-5 3h4"/></svg>;}
-export default function DeviceInfoDialog({onClose,user={}}){
+export default function DeviceInfoDialog(props){return props.user?.role==='superadmin'?<SuperadminDeviceInfo onClose={props.onClose}/>:<CompanyDeviceInfo {...props}/>;}
+function CompanyDeviceInfo({onClose,user={}}){
  const [syncOpen,setSyncOpen]=useState(false),[available,setAvailable]=useState([]);
  const [deleting,setDeleting]=useState(false);
  const compact=user.role==='admin';
