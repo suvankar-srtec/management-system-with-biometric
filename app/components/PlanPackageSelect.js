@@ -1,7 +1,7 @@
 'use client';
 import {useState} from 'react';
 import {planCategories,normalizePlanCategory} from '../../lib/plans.mjs';
-export default function PlanPackageSelect({plans,defaultValue='Gym'}){
+export default function PlanPackageSelect({plans,defaultValue='School'}){
  const [value,setValue]=useState(defaultValue),[created,setCreated]=useState([]),[open,setOpen]=useState(false),[name,setName]=useState(''),[error,setError]=useState('');
  const categories=planCategories(plans,[value,...created]);
  function add(){const category=normalizePlanCategory(name);if(!category){setError('Enter a package name of 1 to 60 characters');return;}const existing=categories.find(c=>c.toLowerCase()===category.toLowerCase());setValue(existing||category);if(!existing)setCreated(list=>[...list,category]);setName('');setError('');setOpen(false);}
