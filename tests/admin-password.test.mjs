@@ -5,6 +5,10 @@ import {verifyPassword} from '../lib/password.mjs';
 const root={id:1,public_id:'sp00',role:'superadmin'};
 const body={id:8,password:'Test-only-password-93',confirmPassword:'Test-only-password-93'};
 const request=(data=body,options={})=>new Request('https://app.test/api/admin-password',{method:'POST',headers:{origin:'https://app.test','content-type':'application/json',...options.headers},body:JSON.stringify(data)});
+test('password reveal requests are rejected without reading stored credentials',async()=>{
+ const response=await adminPasswordApi(request({id:8,action:'reveal'}),root,()=>{throw Error('Must not query');});
+ assert.equal(response.status,400);
+});
 test('only the main superadmin can set admin passwords',async()=>{
  for(const user of [null,{role:'admin',public_id:'ad12'},{role:'manager'},{role:'supervisor'},{role:'member'},{role:'superadmin',public_id:'sp01'}]){
   const response=await adminPasswordApi(request(),user,()=>{throw Error('Must not query');});assert.equal(response.status,403);

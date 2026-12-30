@@ -145,19 +145,16 @@ After enabling, run `diagnose-member-device-access.mjs MEMBER_ID` and confirm
 the remove job completed with a positive backup fingerprint count. Finally,
 use `/inspect-user` and a physical scan to verify the enrollment is absent.
 
-## Admin password reveal
+## Remove the retired password reveal feature
 
-Run `node scripts/configure-admin-password-vault.mjs` from `/var/www/enacsys`
-after pulling this version. It creates the encrypted-copy table and adds a
-dedicated random `ADMIN_PASSWORD_VAULT_KEY` to the private `.env.local`, preserving
-any existing key. Restart the web process with its ecosystem configuration and
-`--update-env` after building and copying standalone assets. Keep this key in
-private backups together with the database; losing it makes saved copies unreadable.
+Passwords use salted hashes only. The admin card supports setting/resetting a
+password; original passwords cannot be retrieved.
 
-Only the main superadmin (`sp00`) can request a reveal from the admin card's eye
-icon. Existing hash-only passwords cannot be recovered: reset them once through
-the card's pencil control to save an encrypted reveal copy. Login continues to
-use salted password hashes. A password change outside this control invalidates
-the saved copy. Reveals are audited without password values and automatically
-hidden after 20 seconds or when the page loses focus. Staff/member password
-controls do not offer reveal.
+If the password reveal update was installed, run
+`node scripts/remove-admin-password-vault.mjs` from `/var/www/enacsys` after
+pulling this version. This drops only `public.admin_password_vault` and removes
+`ADMIN_PASSWORD_VAULT_KEY` from `.env.local`, preserving users and login hashes.
+After building and copying standalone assets, recreate only the `enacsys` PM2
+process from `/etc/enacsys/ecosystem.config.js` and run `pm2 save` so the retired
+key is also removed from its saved process environment. Existing private
+backups may still contain historical copies; apply your backup retention policy.
