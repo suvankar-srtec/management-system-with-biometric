@@ -42,6 +42,20 @@ test('renamed people and explicitly requeued names resend without changing finge
  }finally{db.close();}
 });
 test('cloud results are scoped to the authenticated device and pending names to its company and branch',async()=>{
- let calls=0;const sql=async(strings,...values)=>{const query=strings.join('?');if(++calls===1){assert.match(query,/q.device_id=/);assert.equal(values.at(-1),7);return [];}assert.deepEqual(values,[7,8,3]);assert.match(query,/archived_at IS NULL/);return [{id:1,pin:'D101',name:'Alice'}];};
+ let calls=0;const sql=async(strings,...values)=>{const query=strings.join('?');if(++calls===1){assert.match(query,/access_enabled IS DISTINCT FROM/);assert.deepEqual(values,[7,8,3]);return [];}if(calls===2){assert.match(query,/q.device_id=/);assert.equal(values.at(-1),7);return [];}assert.deepEqual(values,[7,8,3]);assert.match(query,/archived_at IS NULL/);return [{id:1,pin:'D101',name:'Alice'}];};
  assert.deepEqual(await syncDeviceNames(sql,{id:7,admin_id:8,location_id:3},[{id:1,returnCode:0}]),[{id:1,pin:'D101',name:'Alice'}]);
+});
+
+test('expired member commands disable verification without deleting templates and renewal supersedes stale commands',()=>{
+ const db=new DatabaseSync(':memory:');try{let store=nameCommandStore(db,'TEST');store.receive([{id:41,pin:'ME-TEST-01',name:'Member',enabled:false}]);
+ store=nameCommandStore(db,'TEST');assert.equal(store.next(),'C:41:DATA UPDATE USERINFO PIN=ME-TEST-01\tName=Member\tPri=1\n');
+ store.receive([{id:42,pin:'ME-TEST-01',name:'Member',enabled:true}]);assert.equal(store.next(),'C:42:DATA UPDATE USERINFO PIN=ME-TEST-01\tName=Member\tPri=0\n');assert.equal(store.acknowledge(41,0),false);assert.equal(store.acknowledge(42,0),true);
+ assert.deepEqual(store.results().map(row=>({...row})),[{id:42,returnCode:0}]);assert.throws(()=>validateNameUpdate({id:43,pin:'ME-TEST-01',name:'Member',enabled:'false'}));
+ }finally{db.close();}
+});
+
+test('member eligibility is reconciled before old acknowledgements and does not change staff access',async()=>{
+ const calls=[];const sql=async(parts,...values)=>{const query=parts.join('?');calls.push({query,values});return query.startsWith('SELECT q.id')?[{id:3,pin:'ME-ONE',name:'Expired',access_enabled:false},{id:4,pin:'EM-STAFF',name:'Staff',access_enabled:null}]:[];};
+ assert.deepEqual(await syncDeviceNames(sql,{id:7,admin_id:8,location_id:3},[{id:2,returnCode:0}]),[{id:3,pin:'ME-ONE',name:'Expired',enabled:false},{id:4,pin:'EM-STAFF',name:'Staff'}]);
+ assert.match(calls[0].query,/biometric_restore_eligible\('member',p.id\)/);assert.match(calls[0].query,/p.id=m.member_id/);assert.match(calls[0].query,/id=DEFAULT/);assert.match(calls[1].query,/q.id=r.id/);
 });

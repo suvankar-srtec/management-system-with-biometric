@@ -45,6 +45,9 @@ export async function ensureBiometricSchema(sql){
    t:=e.device_time AT TIME ZONE 'Asia/Kolkata';day:=e.device_time::date;
    IF t>now()+interval '5 minutes' THEN UPDATE biometric_events SET result='Future device time' WHERE id=e.id;RETURN 'Future device time';END IF;
    IF m.member_id IS NOT NULL THEN
+    IF EXISTS(SELECT 1 FROM members WHERE id=m.member_id AND admin_id=d.admin_id AND location_id=d.location_id AND valid_to<day) THEN
+     UPDATE biometric_events SET result='Membership expired',processed_at=now(),member_id=m.member_id WHERE id=e.id;RETURN 'Membership expired';
+    END IF;
     INSERT INTO attendance(member_id,attended_on,status,marked_by,source,first_in_at)
     SELECT id,day,'Present',d.admin_id,'biometric',t FROM members
     WHERE id=m.member_id AND admin_id=d.admin_id AND location_id=d.location_id AND archived_at IS NULL

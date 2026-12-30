@@ -102,3 +102,22 @@ from `/var/www/enacsys` before restarting the application. This applies the
 ID functions and enrollment prefix constraint in one transaction; it does not
 reset accounts or attendance. Rebuild the web application and restart both
 `enacsys` and `enacsys-adms` so the receiver accepts Trainer enrollment IDs.
+
+## Expired member access
+
+Run `node scripts/migrate-biometric-member-access.mjs` before deploying the
+member access update, then rebuild the application and restart both Enacsys
+processes. The migration preserves accounts, templates and attendance.
+
+Each receiver sync reconciles member validity against the current date in
+Asia/Kolkata. Expired, inactive and not-yet-valid members receive the PUSH
+inactive-user setting (`USERINFO Pri=1`); eligible renewed members receive
+`Pri=0`. Staff privilege settings are unchanged. Commands are durable, scoped
+to the allocated reader, retried and acknowledged; a newer policy supersedes
+older commands. A successful protocol acknowledgement still requires a
+physical verification test on the reader's firmware.
+
+Disconnected devices cannot receive a new restriction. An already delivered
+inactive-user setting remains on the reader, but an expiry occurring while
+it is offline requires native device validity rules for an offline guarantee.
+Do not describe a cloud attendance rejection as proof of physical access denial.
