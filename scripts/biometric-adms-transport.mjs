@@ -22,11 +22,20 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
   const users=records.filter(row=>row.type==='user');
   if(users.length===0){if(records.some(row=>row.type==='finger'))throw Error('ADMS_USER_QUERY_INCONSISTENT');return {ok:true,exists:false,snapshot:null};}
   if(users.length!==1)throw Error('ADMS_USER_QUERY_INCONSISTENT');
-  const fingers=records.filter(row=>row.type==='finger');
+  const fingers=new Map();
+  for(const {fields:f} of records.filter(row=>row.type==='finger')){
+   const finger={index:Number(f.fid??f.fingerid),flag:Number(f.valid??1),length:(f.tmp||'').length,template:f.tmp||''};
+   if(!Number.isInteger(finger.index)||finger.index<0||finger.index>9)throw Error('ADMS_FINGERPRINT_INDEX_INVALID');
+   if(![0,1,3].includes(finger.flag))throw Error('ADMS_FINGERPRINT_FLAG_INVALID');
+   if(!finger.template)throw Error('ADMS_FINGERPRINT_DATA_MISSING');
+   if(finger.length>32768||!/^[A-Za-z0-9+/=]+$/.test(finger.template))throw Error('ADMS_FINGERPRINT_ENCODING_INVALID');
+   if(fingers.has(finger.index)&&JSON.stringify(fingers.get(finger.index))!==JSON.stringify(finger))throw Error('ADMS_FINGERPRINT_QUERY_CONFLICT');
+   fingers.set(finger.index,finger);
+  }
   const u=users[0].fields,privilege=Number(u.pri??u.privilege);
   if(privilege!==0&&!(allowInactiveMember&&pin.startsWith('ME-')&&privilege===1))throw Error('PRIVILEGED_DEVICE_USER');
   const card=u.card||u.cardno||'0';if(!/^\d{1,32}$/.test(card))throw Error('UNSUPPORTED_DEVICE_CARD');
-  const snapshot=templateSnapshot({format:'zk-finger-vx10',serial,pin,profile:{name:u.name||'',password:u.passwd||u.password||'',card:BigInt(card).toString(),privilege:0,enabled:true},fingers:fingers.map(({fields:f})=>({index:Number(f.fid??f.fingerid),flag:Number(f.valid??1),length:(f.tmp||'').length,template:f.tmp||''}))},{serial,pin});
+  const snapshot=templateSnapshot({format:'zk-finger-vx10',serial,pin,profile:{name:u.name||'',password:u.passwd||u.password||'',card:BigInt(card).toString(),privilege:0,enabled:true},fingers:[...fingers.values()]},{serial,pin});
   return {ok:true,exists:true,snapshot};
  }
  return {
