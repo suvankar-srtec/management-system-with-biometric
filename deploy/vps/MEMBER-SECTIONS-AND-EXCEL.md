@@ -32,15 +32,20 @@ The result shows each completed row. If a network outcome cannot be confirmed,
 processing stops; check the directory before retrying. This prevents automatic
 replay of an uncertain member creation.
 
-Existing Member IDs are never overwritten. Imported members receive generated
-IDs. Duplicate IDs or phone/branch combinations in the current directory are
-flagged; server constraints remain authoritative. Plan references are resolved
-within the signed-in organization. Required-field settings are rechecked on the
-server. Dates must be YYYY-MM-DD or Excel date cells. Phone and identity numbers
+Existing records are never overwritten. Member IDs supplied in a spreadsheet
+are ignored; every imported row receives its own server-generated ID. Import
+results display each generated ID in a separate column. Duplicate phone/branch
+combinations in the current directory are flagged; server constraints remain
+authoritative. Plan references are resolved within the signed-in organization.
+All import fields are optional, even if required in the interactive member form.
+This exception is limited to the explicit admin Excel workflow; managers cannot
+use it. Normal manual form requirements remain enforced. Supplied values still
+undergo format, price, ownership and scope validation. Dates must be YYYY-MM-DD or Excel date cells. Phone and identity numbers
 should be text cells to preserve leading zeros. Formulas and linked cells are
 rejected. Additional details may be supplied as a JSON array of key/value pairs.
-A required profile picture must be made optional before using spreadsheet import,
-since this template does not carry images.
+Profile picture is optional and can contain a supported image data URL. External
+image links and biometric templates are not fetched. Blank columns are accepted;
+completely empty rows are skipped.
 
 Export downloads the current organization member directory, including profile,
 branch, identity, plan and date fields. It is not a financial backup or biometric
@@ -50,3 +55,27 @@ templates. Biometric registration can be completed later from the member editor.
 Deploy with the normal git pull, npm run build, standalone asset copy, and PM2
 restart of enacsys only. Keep the current DATABASE_URL, DATABASE_DRIVER and all
 biometric keys unchanged. No receiver restart is required for this update.
+
+## Sample workbook and later biometric enrollment
+
+Import includes both Download Excel template and Download sample Excel. The
+sample has all supported member headers, a detailed example row, a minimal
+example row and instructions. Replace or delete the example data before import.
+No member columns are compulsory. The sample uses an existing organization plan
+when a suitable plan is available; otherwise the examples are inactive profiles.
+
+If a referenced plan has no duration and no end date is supplied, its reference
+and supplied profile dates are retained as an inactive draft without a fabricated
+membership or receipt. Complete the membership before recording financial extras.
+Rows with missing plans remain inactive. Optional fields do not override basic
+format validation for values actually provided.
+
+After import, use Members > View Member > Edit > Biometric. Biometric enrollment
+is available for existing imported profiles even without a selected plan. It
+binds against the original generated Member ID, without creating another member
+or changing the ID. Enrollment alone does not grant attendance access; membership
+status and validity still apply.
+
+Every attempted row gets a result. An uncertain network result stops further
+writes and marks remaining rows Not attempted, so no rows silently disappear and
+uncertain writes are not automatically repeated.
