@@ -63,6 +63,29 @@ investigate before retrying; the script never deletes an existing destination.
 
 ## Final cutover
 
+`scripts/cutover-enacsys-postgres.mjs` implements the final copy and private
+environment switch. Build the updated web application and copy standalone
+assets first. Stop only the `enacsys` web process and keep `enacsys-adms` online;
+its receiver stores punches locally before attempting HTTP synchronization and
+marks them synced only after the website confirms them. Confirm no other site
+or manual process writes to the dedicated source database during cutover.
+
+The script requires the prepared private target, a stopped web process and an
+online receiver. It refuses active biometric lifecycle leases, takes a fresh
+snapshot/export and restores into a new timestamped `enacsys_live_...` database.
+It checks every table count and the exact user/member login hashes, then tests
+the native driver, application audit trigger and transaction rollback using a
+temporary name change that is rolled back. Only then does it atomically replace
+the database URL and driver in `.env.local`, preserving other settings and
+backing up the original environment privately.
+
+On failure, restart the existing web ecosystem configuration and investigate;
+do not delete the new database or migration artifacts automatically. On success,
+recreate only the web PM2 process from its ecosystem configuration, inspect the
+active database, verify HTTPS and receiver readiness and save PM2. Finally test
+an actual login and physical reader scan. Off-server scheduled backups still
+need a destination and a tested restore procedure.
+
 1. Schedule a brief maintenance period and prevent web/background database
    writes, including receiver synchronization and any other clients of the
    source database. Leave a verified durable device queue collecting punches;
