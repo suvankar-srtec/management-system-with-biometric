@@ -9,19 +9,19 @@ test('recent activity is scoped to the gym and limits scans to ten rows',async()
 test('live dashboard polls read attendance without repeating members or payment history',async()=>{
  let calls=0;
  const sql=async(strings,...values)=>{
-  calls++;const query=strings.join('?');
+  calls++;const query=strings.join('?');if(query.includes('AS business'))return [];
   assert.doesNotMatch(query,/FROM membership_payments|AS "paidAmount"/);
   if(query.includes('gym_scan_events')){assert.deepEqual(values,[8,true,null,8]);return [{id:'biometric-1',source:'Biometric'}];}
   if(query.includes('generate_series'))return [{date:'2026-12-26',count:1}];
   return [{present:1,absent:0}];
  };
  const response=await adminRecentActivity(new Request('https://gym.test/api/admin-recent-activity?section=live'),{role:'admin',id:8},sql);
- assert.equal(response.status,200);assert.equal(calls,3);
- assert.deepEqual(await response.json(),{scans:[{id:'biometric-1',source:'Biometric'}],attendance:[{date:'2026-12-26',count:1}],summary:{present:1,absent:0}});
+ assert.equal(response.status,200);assert.equal(calls,4);
+ const body=await response.json();assert.match(body.revision,/^[a-f0-9]{64}$/);delete body.revision;assert.deepEqual(body,{scans:[{id:'biometric-1',source:'Biometric'}],attendance:[{date:'2026-12-26',count:1}],summary:{present:1,absent:0}});
 });
 
 test('live manager polls retain company and assigned-branch scope',async()=>{
- const sql=async(strings,...values)=>{assert.ok(values.includes(17));assert.ok(values.includes(7));assert.ok(values.includes(false));return [];};
+ const sql=async(strings,...values)=>{if(strings.join('?').includes('AS business')){assert.ok(values.includes(17));assert.equal(values.includes(99),false);return [];}assert.ok(values.includes(17));assert.ok(values.includes(7));assert.ok(values.includes(false));return [];};
  const response=await adminRecentActivity(new Request('https://gym.test/api/admin-recent-activity?section=live&adminId=99&locationId=99'),{id:30,role:'manager',created_by:17,location_id:7},sql);
  assert.equal(response.status,200);const data=await response.json();assert.equal('members' in data,false);assert.equal('revenue' in data,false);
 });

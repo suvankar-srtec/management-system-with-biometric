@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseCapabilityOptions,normalizeDeviceCapabilities} from '../lib/device-capabilities.mjs';
+test('device-reported local IP is validated separately from receiver connection addresses',()=>{
+ for(const ip of ['192.168.1.50','2001:db8::1'])assert.equal(parseCapabilityOptions('IPAddress='+ip).deviceIp,ip);
+ assert.equal(parseCapabilityOptions('IPAddress=not-an-ip').deviceIp,undefined);
+ const base=parseCapabilityOptions('FingerFunOn=1');assert.throws(()=>normalizeDeviceCapabilities({...base,deviceIp:'https://example.test'}),/INVALID_DEVICE/);
+});
 test('reported capabilities distinguish hardware families without hardcoded models or serials',()=>{
  const basic=parseCapabilityOptions('DeviceName=Changed model\nFirmVer=Changed firmware\nFingerFunOn=1\nFaceFunOn=0\nCardFunOn=1\nPasswordFunOn=1');
  assert.deepEqual(basic.methods,{fingerprint:true,face:false,card:true,pin:true});assert.equal(basic.model,'Changed model');

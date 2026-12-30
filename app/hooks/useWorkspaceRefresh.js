@@ -7,14 +7,13 @@ export default function useWorkspaceRefresh(enabled,refresh){
  const latest=useRef(refresh);latest.current=refresh;
  useEffect(()=>{
   if(!enabled)return;
-  let active=true,pending=false,lastRefresh=Date.now(),needsRefresh=false;
+  let active=true,pending=false,needsRefresh=false;
   async function update(event){
    if(!active||document.hidden)return;
    const force=event?.type==='gym-data-changed'||event?.type==='gym-members-changed'||event?.type==='gym-connection-retry'||event?.type==='message';
-   const now=Date.now();
-   if(!force&&now-lastRefresh<60000)return;
+   if(!force)return;
    if(pending){if(force)needsRefresh=true;return;}
-   pending=true;lastRefresh=now;
+   pending=true;
    try{await latest.current({silent:true});}catch{}
    finally{
     pending=false;
@@ -27,14 +26,14 @@ export default function useWorkspaceRefresh(enabled,refresh){
   }
   const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('gym-data-updates'):null;
   if(channel)channel.onmessage=update;
-  const timer=setInterval(update,60000);
+
   window.addEventListener('gym-data-changed',update);
   window.addEventListener('gym-members-changed',update);
   window.addEventListener('gym-connection-retry',update);
   window.addEventListener('focus',update);
   document.addEventListener('visibilitychange',update);
   return()=>{
-   active=false;clearInterval(timer);channel?.close();
+   active=false;channel?.close();
    window.removeEventListener('gym-data-changed',update);
    window.removeEventListener('gym-members-changed',update);
    window.removeEventListener('gym-connection-retry',update);

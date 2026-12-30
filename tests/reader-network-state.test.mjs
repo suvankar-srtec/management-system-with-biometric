@@ -28,7 +28,7 @@ test('an unavailable receiver is reported as unknown rather than a confirmed dev
 test('fast live status reads only receiver contacts and never reloads database device or company lists',async()=>{
  const now=Date.parse('2026-12-29T10:00:00Z');const request=new Request('https://app.test/api/device-info?live=1');const noQueries=()=>{throw Error('Unexpected database query');};
  const response=await deviceInfoApi(request,{id:1,role:'superadmin'},noQueries,{now,discover:async()=>[{serial:'FAST',lastContact:new Date(now).toISOString(),address:'192.0.2.1',token:'PRIVATE'},{serial:'GONE',lastContact:new Date(now-16000).toISOString()}]});const body=await response.json();
- assert.deepEqual(body,{receiverAvailable:true,devices:[{serial:'FAST',lastContact:new Date(now).toISOString(),connectionState:'connected'},{serial:'GONE',lastContact:new Date(now-16000).toISOString(),connectionState:'disconnected'}]});
+ assert.deepEqual(body,{receiverAvailable:true,devices:[{serial:'FAST',lastContact:new Date(now).toISOString(),detectedIp:'192.0.2.1',connectionState:'connected'},{serial:'GONE',lastContact:new Date(now-16000).toISOString(),connectionState:'disconnected'}]});
  assert.equal((await deviceInfoApi(request,{id:8,role:'admin'},noQueries)).status,403);
  const failed=await deviceInfoApi(request,{id:1,role:'superadmin'},noQueries,{discover:async()=>{throw Error('PRIVATE');}});assert.deepEqual(await failed.json(),{receiverAvailable:false,devices:[]});
 });

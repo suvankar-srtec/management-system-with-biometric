@@ -3,6 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {companyDevicesApi} from '../lib/company-devices-api.js';
 const request=(method='GET',body,adminId=8)=>new Request('https://app.test/api/company-devices?adminId='+adminId,{method,headers:{origin:'https://app.test','content-type':'application/json'},...(body&&method!=='GET'?{body:JSON.stringify(body)}:{})});
+test('an admin receives IP metadata only for its assigned devices',async()=>{
+ const result=await companyDevicesApi(request(),{role:'admin',id:8},async(parts,...values)=>{const query=parts.join('?');assert.ok(values.includes(8));if(query.includes('FROM users'))return [{id:8}];if(query.includes('FROM biometric_devices'))return [{id:1,serial:'OWNED',ip_address:'192.168.1.50'}];return [];},{discover:async()=>[{serial:'OWNED',lastContact:new Date().toISOString(),address:'192.0.2.1'},{serial:'OTHER',lastContact:new Date().toISOString(),address:'192.0.2.2'}]});
+ const data=await result.json();assert.equal(data.devices[0].ip_address,'192.168.1.50');assert.equal(data.devices[0].detectedIp,'192.0.2.1');assert.ok(!JSON.stringify(data).includes('OTHER'));assert.ok(!JSON.stringify(data).includes('192.0.2.2'));
+});
 test('company admins cannot read or assign devices to another company',async()=>{
  const sql=()=>{throw Error('Unexpected query');};
  for(const method of ['GET','POST'])assert.equal((await companyDevicesApi(request(method,{},99),{role:'admin',id:8},sql)).status,403);

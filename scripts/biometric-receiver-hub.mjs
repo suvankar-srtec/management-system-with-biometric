@@ -64,7 +64,7 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,databasePat
   const endpoint=url.pathname.replace(/\.aspx$/,'');
   if(!['/iclock/cdata','/iclock/getrequest','/iclock/devicecmd'].includes(endpoint)||!['GET','POST'].includes(req.method))return send(404,{error:'Not found'});
   const serial=url.searchParams.get('SN');if(!serialPattern.test(serial||''))return send(400,{error:'Invalid device serial'});
-  try{if(!inventory.remember(serial,req.socket.remoteAddress?.replace(/^::ffff:/,'')))return send(503,{error:'Device inventory capacity reached'});}catch{return send(503,{error:'Device inventory could not be stored; retry later'});}
+  try{if(!inventory.remember(serial,req.socket.remoteAddress?.replace(/^::ffff:/,''),url.searchParams.get('IPAddress')||url.searchParams.get('DeviceIP')))return send(503,{error:'Device inventory capacity reached'});}catch{return send(503,{error:'Device inventory could not be stored; retry later'});}
   const receiver=receivers.get(serial);
   if(!receiver){
    req.resume();

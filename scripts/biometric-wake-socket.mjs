@@ -34,7 +34,7 @@ export function attachRestorationWake(server,{token,wake,discover=()=>[],release
      try{const saved=rename(value.serial,normalizeDeviceName(value.name));client.send(JSON.stringify({saved:!!saved}),()=>client.close(1000));}catch{client.close(1011);}return;
     }
     if(value.type!=='discover'||Object.keys(value).length!==1){client.close(1008);return;}
-    const devices=discover().slice(0,1024).map(({serial,lastContact,address,name})=>({serial,lastContact,...(typeof address==='string'&&isIP(address)?{address}:{}),...(normalizeDeviceName(name)?{name:normalizeDeviceName(name)}:{})}));
+    const devices=discover().slice(0,1024).map(({serial,lastContact,address,name,deviceIp})=>({serial,lastContact,...(typeof deviceIp==='string'&&isIP(deviceIp)?{deviceIp}:{}),...(typeof address==='string'&&isIP(address)?{address}:{}),...(normalizeDeviceName(name)?{name:normalizeDeviceName(name)}:{})}));
     client.send(JSON.stringify({devices}),()=>client.close(1000));return;
    }
    if(value.type!=='wake'||Object.keys(value).length!==1){client.close(1008);return;}
