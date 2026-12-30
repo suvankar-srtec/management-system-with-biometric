@@ -4,6 +4,7 @@ import {MessageNotice,showMessage} from './MessagePopup';
 import {useEffect,useRef,useState} from 'react';
 import {requestApi} from '../../lib/api-client.mjs';
 import LoginWorkspaceAnimation from './LoginWorkspaceAnimation';
+import {isTransientConnectionMessage} from '../../lib/recovery-utils.mjs';
 
 function Secret({name,label,autoComplete='new-password'}){
  const [visible,setVisible]=useState(false),id='auth-'+name;
@@ -40,7 +41,7 @@ export default function LoginPanel({onSignIn,error,onClearError,busy:signingIn})
   {mode==='login'&&<><Secret name="password" label="Password" autoComplete="current-password"/><div className="login-forgot"><button type="button" disabled={disabled} onClick={()=>change('setup')}>Forgot password?</button></div></>}
   {mode==='otp'&&<div className="auth-field"><label htmlFor="loginOtp">Verification code</label><input id="loginOtp" name="code" placeholder="000000" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoFocus/></div>}
   {mode==='password'&&<><Secret name="password" label="New password"/><Secret name="confirmPassword" label="Confirm password"/></>}
-  {(localError||error)&&<MessageNotice>{localError||error}</MessageNotice>}{notice&&<MessageNotice>{notice}</MessageNotice>}
+  {(localError||error)&&(isTransientConnectionMessage(localError||error)?<p role="alert" className="auth-field-help">Sign-in is temporarily unavailable. Please try again later or contact your administrator.</p>:<MessageNotice>{localError||error}</MessageNotice>)}{notice&&<MessageNotice>{notice}</MessageNotice>}
   <button className="login-submit" disabled={disabled}>{disabled?'Please wait…':{login:'Sign in',setup:'Send verification code',otp:'Verify code',password:'Save password'}[mode]}</button>
   {mode!=='login'&&<div className="login-links"><>{mode==='otp'&&<button type="button" disabled={disabled||cooldown>0} onClick={resend}>{cooldown?'Resend code in '+cooldown+'s':'Resend code'}</button>}<button type="button" disabled={disabled} onClick={()=>change('login')}>Back to sign in</button></></div>}
  </form></section><footer className="login-footer"><AppVersion/><span>Powered by Digigraptek</span></footer></div>;
