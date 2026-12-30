@@ -38,6 +38,14 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,databasePat
    const devices=contacts();if(!devices.length)return send(409,{error:'Waiting for device contact',devices:[]});
    return send(200,{...(devices.length===1?{serial:devices[0].serial,lastContact:devices[0].lastContact}:{}),devices});
   }
+  if(url.pathname==='/inspect-user'){
+   if(!local(req.socket.remoteAddress)||req.headers.origin)return send(403,{error:'Local terminal access only'});
+   if(req.method!=='GET')return send(405,{error:'Unsupported request'});
+   const serial=url.searchParams.get('SN'),pin=url.searchParams.get('PIN');
+   if(!serialPattern.test(serial||'')||!serialPattern.test(pin||''))return send(400,{error:'Invalid device or user ID'});
+   const receiver=receivers.get(serial);if(!receiver?.inspectUser)return send(404,{error:'Configured reader not found'});
+   Promise.resolve().then(()=>receiver.inspectUser(pin)).then(result=>send(200,result)).catch(error=>send(409,{error:'Reader access query failed',code:['ADMS_COMMAND_REJECTED','ADMS_DEVICE_TIMEOUT','ADMS_TRANSPORT_BUSY','DEVICE_COMMANDS_UNAVAILABLE'].includes(error.message)?error.message:'DEVICE_QUERY_FAILED'}));return;
+  }
   if(url.pathname==='/health'){
    if(!local(req.socket.remoteAddress))return send(403,{error:'Local access only'});
    if(req.method!=='GET')return send(405,{error:'Unsupported request'});

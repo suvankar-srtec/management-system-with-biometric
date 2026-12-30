@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAdmsTransport} from '../scripts/biometric-adms-transport.mjs';
+
+test('access inspection reads only one user and never returns credentials or templates',async()=>{
+ const transport=createAdmsTransport({serial:'TEST',quiet:1,timeout:500});
+ try{const result=transport.invoke({serial:'TEST',pin:'ME-TEST-01',action:'inspect-access'});const command=transport.next();assert.match(command,/DATA QUERY USERINFO PIN=ME-TEST-01/);assert.doesNotMatch(command,/UPDATE|DELETE|FINGERTMP/);const id=Number(command.match(/^C:(\d+):/)[1]);transport.observe('USER PIN=ME-TEST-01\tName=Private\tPri=1\tPasswd=secret\tCard=12345\tEndDatetime=2026-12-29','USERINFO');transport.acknowledge(id,0,'DATA');assert.deepEqual(await result,{exists:true,settings:{pri:'1',enddatetime:'2026-12-29'}});}finally{transport.stop();}
+});
 const snapshot={format:'zk-finger-vx10',serial:'TEST',pin:'ME-TEST-01',profile:{name:'Test Person',password:'',card:'0',privilege:0,enabled:true},fingers:[{index:1,flag:1,length:4,template:'dGVz'}]};
 test('source profile and fingerprints are queried in one device poll while retaining independent acknowledgements',async()=>{
  const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500});

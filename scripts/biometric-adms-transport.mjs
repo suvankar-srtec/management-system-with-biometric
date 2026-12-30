@@ -39,6 +39,13 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
   async invoke(input){
    if(input.serial!==serial||!/^[A-Za-z0-9_-]{1,64}$/.test(input.pin||''))throw Error('INVALID_ADMS_TARGET');
    const {pin}=input;
+   if(input.action==='inspect-access'){
+    const records=await run(pin,[`DATA QUERY USERINFO PIN=${pin}`]);
+    const users=records.filter(row=>row.type==='user');if(users.length>1)throw Error('ADMS_USER_QUERY_INCONSISTENT');
+    const fields=users[0]?.fields||{},allowed=['pri','privilege','enable','enabled','disable','disabled','grp','group','tz','verifymode','startdatetime','enddatetime','startdate','enddate','expiredtime','userextfmt'];
+    return {exists:users.length===1,settings:Object.fromEntries(allowed.filter(key=>Object.hasOwn(fields,key)).map(key=>[key,String(fields[key]).slice(0,100)]))};
+   }
+
    const prepared=preparedRemoval;preparedRemoval=null;
    if(input.action==='export'){
     const result=await exported(pin);
