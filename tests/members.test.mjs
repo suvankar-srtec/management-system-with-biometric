@@ -16,7 +16,7 @@ test('optional identity numbers are normalized, bounded and distinct from genera
 test('basic information is required while parent names and identity details are optional',()=>{
  const complete={...data,email:'member@example.test',dob:'2000-01-01',motherName:'Mother',fatherName:'Father',identityType:'Aadhar',identityNumber:'REF-001'};
  assert.equal(validateMember(complete,{requireBasicInfo:true}).error,undefined);
- for(const key of ['name','phone','gender','dob','address'])assert.ok(validateMember({...complete,[key]:''},{requireBasicInfo:true}).error,key);
+ for(const key of ['name','gender','dob','address'])assert.ok(validateMember({...complete,[key]:''},{requireBasicInfo:true}).error,key);
  for(const email of ['',undefined,null])assert.equal(validateMember({...complete,email},{requireBasicInfo:true}).email,'');
  assert.ok(validateMember({...complete,email:'invalid'},{requireBasicInfo:true}).error);
  assert.ok(validateMember({...complete,address:'  '},{requireBasicInfo:true}).error);
@@ -43,3 +43,10 @@ test('server derives age from DOB instead of trusting the submitted age',()=>{
  assert.equal(validateMember(data).dob,null);
 });
 test('profile pictures are decoded and normalized, and fake images are rejected',async()=>{const image=await sharp({create:{width:800,height:600,channels:3,background:'#ff0000'}}).png().toBuffer();const base64=await normalizeMemberPicture('data:image/png;base64,'+image.toString('base64'));const result=await sharp(Buffer.from(base64,'base64')).metadata();assert.equal(result.format,'jpeg');assert.equal(result.width,512);assert.equal(result.height,384);await assert.rejects(normalizeMemberPicture('data:image/png;base64,aW52YWxpZA=='),/INVALID_PICTURE/);assert.equal(await normalizeMemberPicture(null),null);});
+
+test('member phone is optional but supplied numbers must be valid',()=>{
+ const complete={...data,dob:'2000-01-01'};
+ for(const phone of ['',undefined,null,'   '])assert.equal(validateMember({...complete,phone},{requireBasicInfo:true}).phone,'');
+ for(const phone of ['abc','123',false,12345])assert.equal(validateMember({...complete,phone},{requireBasicInfo:true}).error,'Invalid phone number');
+ assert.equal(validateMember({...complete,phone:'9876543210'},{requireBasicInfo:true}).phone,'+919876543210');
+});

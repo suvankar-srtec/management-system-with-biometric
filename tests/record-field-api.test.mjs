@@ -4,6 +4,11 @@ import {recordFieldApi} from '../lib/record-field-api.js';
 import {defaultOrganizationAccess} from '../lib/organization-access.mjs';
 const actor={id:8,role:'admin'},member={id:7,admin_id:8,location_id:1,name:'Member',gender:'Male',dob:'2000-01-01'};
 function mock(target=member){const calls=[];const sql=async(parts,...values)=>{const query=parts.join('?');calls.push({query,values});if(/SELECT id,admin_id,location_id,name/.test(query)||/SELECT id,public_id,role/.test(query))return target?[target]:[];return [{id:target?.id}];};return {calls,sql};}
+test('member phone may be cleared while malformed supplied numbers cannot be saved',async()=>{
+ const empty=mock();assert.equal((await recordFieldApi({record:'member',id:7,field:'phone',value:{phone:'',country:'IN'}},actor,empty.sql)).status,200);
+ assert.deepEqual(JSON.parse(empty.calls[1].values[0]),{phone:''});
+ const invalid=mock();await assert.rejects(recordFieldApi({record:'member',id:7,field:'phone',value:{phone:'abc',country:'IN'}},actor,invalid.sql),/valid phone/);assert.equal(invalid.calls.length,1);
+});
 test('partial member saves merge only the specified field and preserve unrelated data',async()=>{
  const {sql,calls}=mock();const result=await recordFieldApi({record:'member',id:7,field:'motherName',value:'Changed Mother'},actor,sql);assert.equal(result.status,200);assert.equal((await result.json()).saved,true);const write=calls[1];assert.deepEqual(JSON.parse(write.values[0]),{mother_name:'Changed Mother'});assert.match(write.query,/jsonb_populate_record\(m,/);assert.match(write.query,/admin_id=\?/);assert.match(write.query,/location_id=\?/);assert.doesNotMatch(write.query,/membership_payments|UPDATE membership_assignments/);
 });
