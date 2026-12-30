@@ -38,6 +38,16 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,databasePat
    const devices=contacts();if(!devices.length)return send(409,{error:'Waiting for device contact',devices:[]});
    return send(200,{...(devices.length===1?{serial:devices[0].serial,lastContact:devices[0].lastContact}:{}),devices});
   }
+  if(url.pathname==='/member-validity'){
+   if(!local(req.socket.remoteAddress)||req.headers.origin)return send(403,{error:'Local terminal access only'});
+   if(req.method!=='POST'||!req.headers['content-type']?.startsWith('application/json'))return send(405,{error:'JSON POST required'});
+   let size=0,body='';req.on('error',()=>{});req.on('data',chunk=>{size+=chunk.length;if(size<=1024)body+=chunk;});req.on('end',()=>{
+    if(size>1024)return send(413,{error:'Request too large'});let value;try{value=JSON.parse(body);}catch{return send(400,{error:'Invalid JSON'});}
+    if(!serialPattern.test(value.serial||'')||!/^ME-[A-Za-z0-9_-]{1,60}$/.test(value.pin||'')||typeof value.from!=='string'||typeof value.to!=='string'||Object.keys(value).some(key=>!['serial','pin','from','to'].includes(key)))return send(400,{error:'Invalid member validity request'});
+    const receiver=receivers.get(value.serial);if(!receiver?.setMemberValidity)return send(404,{error:'Configured reader not found'});
+    Promise.resolve().then(()=>receiver.setMemberValidity(value.pin,value.from,value.to)).then(result=>send(200,result)).catch(error=>send(409,{error:'Member validity update not confirmed',code:['INVALID_MEMBER_VALIDITY','DEVICE_MEMBER_NOT_FOUND','ADMS_COMMAND_REJECTED','ADMS_DEVICE_TIMEOUT','ADMS_TRANSPORT_BUSY'].includes(error.message)?error.message:'DEVICE_VALIDITY_FAILED'}));
+   });return;
+  }
   if(url.pathname==='/inspect-user'){
    if(!local(req.socket.remoteAddress)||req.headers.origin)return send(403,{error:'Local terminal access only'});
    if(req.method!=='GET')return send(405,{error:'Unsupported request'});

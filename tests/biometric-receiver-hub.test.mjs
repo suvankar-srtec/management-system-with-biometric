@@ -7,6 +7,17 @@ import {once} from 'node:events';
 import {createReceiver} from '../scripts/adms-receiver.mjs';
 import {createReceiverHub} from '../scripts/biometric-receiver-hub.mjs';
 import {readConnectionFile} from '../scripts/biometric-connection-file.mjs';
+import {EventEmitter} from 'node:events';
+
+test('native validity endpoint requires a local JSON terminal request and only targets configured readers',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'validity-hub-')),calls=[];
+ const server=createReceiverHub({primarySerial:'TEST',primaryDatabasePath:join(directory,'test.sqlite'),configDirectory:directory,createDeviceReceiver:()=>{const reader=new EventEmitter();reader.receiverStatus=()=>({});reader.setMemberValidity=async(...values)=>{calls.push(values);return {exists:true,settings:{valid:'1'}};};return reader;}});
+ try{server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port+'/member-validity',body={serial:'TEST',pin:'ME-TEST-01',from:'2026-12-29',to:'2026-12-29'};
+ assert.equal((await fetch(base)).status,405);assert.equal((await fetch(base,{method:'POST',headers:{Origin:'https://other.test','Content-Type':'application/json'},body:JSON.stringify(body)})).status,403);
+ assert.equal((await fetch(base,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,pin:'EM-TEST-01'})})).status,400);assert.equal(calls.length,0);
+ const response=await fetch(base,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(response.status,200);assert.deepEqual(calls,[['ME-TEST-01','2026-12-29','2026-12-29']]);
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});
 
 test('two devices are discovered separately and attendance stays isolated by serial and credential',async()=>{
  const directory=mkdtempSync(join(tmpdir(),'adms-hub-')),calls=[];

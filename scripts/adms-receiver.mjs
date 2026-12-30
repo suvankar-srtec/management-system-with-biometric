@@ -135,6 +135,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  server.receiverStatus=()=>({cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),biometricInbox:biometricInbox.status(),lastContact,lastCommandPoll,lastUploadTable,commandsEnabled:allowDeviceCommands,transportBusy:!!admsTransport?.observing(),punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count});
  server.wakeRestoration=()=>{void cloud.sync();void lifecycle.sync();};
  server.cancelDeviceWork=()=>admsTransport?.cancel();
+ server.setMemberValidity=(pin,from,to)=>{if(!allowDeviceCommands||!admsTransport)throw Error('DEVICE_COMMANDS_UNAVAILABLE');return admsTransport.invoke({serial,pin,from,to,action:'set-member-validity'});};
  server.inspectUser=pin=>{if(!allowDeviceCommands||!admsTransport)throw Error('DEVICE_COMMANDS_UNAVAILABLE');return admsTransport.invoke({serial,pin,action:'inspect-access'});};
  server.on('close',()=>{admsTransport?.stop();cloud.stop();lifecycle.stop();db.close();});
  return server;

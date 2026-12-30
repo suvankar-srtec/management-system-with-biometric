@@ -39,10 +39,16 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
   async invoke(input){
    if(input.serial!==serial||!/^[A-Za-z0-9_-]{1,64}$/.test(input.pin||''))throw Error('INVALID_ADMS_TARGET');
    const {pin}=input;
-   if(input.action==='inspect-access'){
+   if(['inspect-access','set-member-validity'].includes(input.action)){
+    if(input.action==='set-member-validity'){
+     const date=value=>typeof value==='string'&&/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
+     if(!pin.startsWith('ME-')||!date(input.from)||!date(input.to)||input.from>input.to)throw Error('INVALID_MEMBER_VALIDITY');
+     const existing=await run(pin,[`DATA QUERY USERINFO PIN=${pin}`]),users=existing.filter(row=>row.type==='user');if(users.length!==1)throw Error('DEVICE_MEMBER_NOT_FOUND');if(!['0','1'].includes(users[0].fields.pri??users[0].fields.privilege))throw Error('PRIVILEGED_DEVICE_USER');
+     await run(pin,[`DATA UPDATE USERINFO PIN=${pin}\tPri=0\tValid=1\tStartDatetime=${input.from} 00:00:00\tEndDatetime=${input.to} 23:59:59`]);
+    }
     const records=await run(pin,[`DATA QUERY USERINFO PIN=${pin}`]);
     const users=records.filter(row=>row.type==='user');if(users.length>1)throw Error('ADMS_USER_QUERY_INCONSISTENT');
-    const fields=users[0]?.fields||{},allowed=['pri','privilege','enable','enabled','disable','disabled','grp','group','tz','verifymode','startdatetime','enddatetime','startdate','enddate','expiredtime','userextfmt'];
+    const fields=users[0]?.fields||{},allowed=['valid','validcount','vaildcount','pri','privilege','enable','enabled','disable','disabled','grp','group','tz','verifymode','startdatetime','enddatetime','startdate','enddate','expiredtime','userextfmt'];
     return {exists:users.length===1,settings:Object.fromEntries(allowed.filter(key=>Object.hasOwn(fields,key)).map(key=>[key,String(fields[key]).slice(0,100)]))};
    }
 

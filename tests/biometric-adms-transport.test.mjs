@@ -6,6 +6,16 @@ test('access inspection reads only one user and never returns credentials or tem
  const transport=createAdmsTransport({serial:'TEST',quiet:1,timeout:500});
  try{const result=transport.invoke({serial:'TEST',pin:'ME-TEST-01',action:'inspect-access'});const command=transport.next();assert.match(command,/DATA QUERY USERINFO PIN=ME-TEST-01/);assert.doesNotMatch(command,/UPDATE|DELETE|FINGERTMP/);const id=Number(command.match(/^C:(\d+):/)[1]);transport.observe('USER PIN=ME-TEST-01\tName=Private\tPri=1\tPasswd=secret\tCard=12345\tEndDatetime=2026-12-29','USERINFO');transport.acknowledge(id,0,'DATA');assert.deepEqual(await result,{exists:true,settings:{pri:'1',enddatetime:'2026-12-29'}});}finally{transport.stop();}
 });
+
+test('targeted member validity writes dates and time-validity mode, then reads them back',async()=>{
+ const transport=createAdmsTransport({serial:'TEST',quiet:1,timeout:500}),writes=[];let updated=false;
+ const timer=setInterval(()=>{for(const line of (transport.next()||'').trim().split('\n').filter(Boolean)){const [,id,text]=/^C:(\d+):(.*)$/.exec(line);if(text.startsWith('DATA UPDATE')){writes.push(text);updated=true;}else transport.observe('USER PIN=ME-TEST-01\tPri=1\tValid='+(updated?'1\tStartDatetime=2026-12-29 00:00:00\tEndDatetime=2026-12-29 23:59:59':'0\tStartDatetime=0\tEndDatetime=0'),'USERINFO');transport.acknowledge(Number(id),0,'DATA');}},2);
+ try{const result=await transport.invoke({serial:'TEST',pin:'ME-TEST-01',action:'set-member-validity',from:'2026-12-29',to:'2026-12-29'});assert.equal(writes.length,1);assert.equal(writes[0],'DATA UPDATE USERINFO PIN=ME-TEST-01\tPri=0\tValid=1\tStartDatetime=2026-12-29 00:00:00\tEndDatetime=2026-12-29 23:59:59');assert.doesNotMatch(writes[0],/DELETE|TMP|Passwd|Card=/);assert.equal(result.settings.valid,'1');assert.equal(result.settings.enddatetime,'2026-12-29 23:59:59');}finally{clearInterval(timer);transport.stop();}
+});
+
+test('validity updates reject malformed dates and staff IDs before issuing commands',async()=>{
+ const transport=createAdmsTransport({serial:'TEST'});try{for(const patch of [{pin:'EM-TEST-01'},{from:'2026-02-30'},{to:'2026-01-01'}])await assert.rejects(transport.invoke({serial:'TEST',pin:'ME-TEST-01',action:'set-member-validity',from:'2026-12-29',to:'2026-12-29',...patch}),/INVALID_MEMBER_VALIDITY/);assert.equal(transport.next(),null);}finally{transport.stop();}
+});
 const snapshot={format:'zk-finger-vx10',serial:'TEST',pin:'ME-TEST-01',profile:{name:'Test Person',password:'',card:'0',privilege:0,enabled:true},fingers:[{index:1,flag:1,length:4,template:'dGVz'}]};
 test('source profile and fingerprints are queried in one device poll while retaining independent acknowledgements',async()=>{
  const transport=createAdmsTransport({serial:'TEST',quiet:2,timeout:500});
