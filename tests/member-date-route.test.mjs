@@ -27,3 +27,16 @@ test('member creation rejects incomplete basic information before saving an acco
   assert.equal(result.status,400);assert.match((await result.json()).error,/Enter|Select/);
  }
 });
+
+
+test('profile-only registration uses saved organization settings and never creates a charge',async()=>{
+ const access=organizationAccess.defaultOrganizationAccess();access.memberBasicInfo={name:true,phone:false,email:false,gender:false,dob:false,age:false,address:false};access.memberForm={plan:{enabled:false},payment:{enabled:false},additional:{enabled:false}};const actor={...user,organization_access:access};let saved,charges=0;
+ const sql=async parts=>{if(parts.join('').includes('JOIN sessions'))return [actor];throw Error('Unexpected query');};
+ const run=handler(sql,{resolveGymLocation:async()=>({id:3}),normalizeMemberPicture:async()=>null,createProfileOnlyMember:async(sql,args)=>{saved=args;return {id:2,public_id:'ME-NEW-02'};},registrationCharge:async()=>{charges++;throw Error('Should not charge');}});
+ const response=await run(request('POST',{name:'Profile only',phone:'',email:'',gender:'',dob:'',age:'',address:'',interestedArea:'',status:'Active',planId:99,profilePicture:'discarded',registrationToken:'a'.repeat(64)}),{params:{action:'members'}});
+ assert.equal(response.status,201);assert.equal(charges,0);assert.equal(saved.m.planId,null);assert.equal(saved.picture,null);assert.equal(saved.gymId,8);
+});
+test('request body cannot disable saved required member fields or sections',async()=>{
+ const sql=async parts=>{if(parts.join('').includes('JOIN sessions'))return [user];throw Error('Unexpected query');};const run=handler(sql);
+ const response=await run(request('POST',{name:'Example',phone:'',gender:'',dob:'',address:'',interestedArea:'',status:'Active',memberBasicInfo:{gender:false,dob:false,address:false},memberForm:{plan:{enabled:false}},registrationToken:'a'.repeat(64)}),{params:{action:'members'}});assert.equal(response.status,400);
+});

@@ -4,7 +4,7 @@ import {notifyBiometricWorker} from '../../../lib/biometric-wake.mjs';
 import {deleteMemberApi} from '../../../lib/member-delete-api.js';
 import {biometricEnrollmentError,enrollmentTokenHash} from '../../../lib/biometric-enrollment.mjs';
 import {parseAdminBiometric,prepareAdminBiometricWrite,createAdminWithBiometric,receiverConfig} from '../../../lib/admin-biometric.mjs';
-import {attendanceEnabled,normalizeOrganizationAccess,organizationActionError,organizationCreationError,defaultOrganizationAccess} from '../../../lib/organization-access.mjs';
+import {memberFormPolicy,memberSectionError,memberWithoutPlan,attendanceEnabled,normalizeOrganizationAccess,organizationActionError,organizationCreationError,defaultOrganizationAccess} from '../../../lib/organization-access.mjs';
 import {todayAttendanceApi} from '../../../lib/today-attendance-api.js';
 import {priceMemberPlans} from '../../../lib/member-plan-items.mjs';
 import {customPlanValues} from '../../../lib/plan-custom-fields.mjs';
@@ -24,7 +24,7 @@ import {employeesApi} from '../../../lib/employees-api';
 import {employeeDetails} from '../../../lib/employee-details';
 import {memberQueriesApi} from '../../../lib/member-queries-api';
 import {normalizeSubscription,subscriptionError} from '../../../lib/gym-subscription.mjs';
-import {registrationCharge,createRegisteredMember} from '../../../lib/member-registration-payment.mjs';
+import {registrationCharge,createRegisteredMember,createProfileOnlyMember} from '../../../lib/member-registration-payment.mjs';
 import {membershipAddonsApi} from '../../../lib/membership-addons-api';
 import {sameRequestOrigin} from '../../../lib/request-origin.mjs';
 import {logoutApi} from '../../../lib/logout-api.js';
@@ -327,12 +327,21 @@ try {
   if(req.method==='GET'){const rows=u.role==='superadmin'?await sql`SELECT m.*,COALESCE((SELECT plan_items FROM membership_assignments WHERE member_id=m.id AND superseded_by IS NULL ORDER BY id DESC LIMIT 1),'[]'::jsonb) AS current_plan_items,COALESCE((SELECT custom_fields FROM membership_assignments WHERE member_id=m.id AND superseded_by IS NULL ORDER BY id DESC LIMIT 1),'[]'::jsonb) AS current_custom_fields,COALESCE((SELECT discount_amount FROM membership_assignments WHERE member_id=m.id AND superseded_by IS NULL ORDER BY id DESC LIMIT 1),0) AS current_discount_amount,COALESCE((SELECT p.name FROM plans p WHERE p.id=m.plan_id),m.plan) AS plan,GREATEST(COALESCE((SELECT amount FROM plans WHERE id=m.plan_id),0),COALESCE((SELECT (amount-COALESCE(addon_amount,0))/COALESCE(duration_months,1) FROM membership_assignments WHERE member_id=m.id AND superseded_by IS NULL ORDER BY id DESC LIMIT 1),0)) AS current_plan_amount,(SELECT name FROM gym_locations WHERE id=m.location_id) AS "locationName",(SELECT COALESCE(NULLIF(gym_owner.gym_name,''),gym_owner.name) FROM users gym_owner WHERE gym_owner.id=m.admin_id) AS "gymName",to_char(m.joined,'YYYY-MM-DD') AS joined,to_char(m.valid_from,'YYYY-MM-DD') AS valid_from,to_char(m.valid_to,'YYYY-MM-DD') AS valid_to,to_char(m.dob,'YYYY-MM-DD') AS dob,EXISTS(SELECT 1 FROM member_pictures p WHERE p.member_id=m.id) AS has_picture FROM members m WHERE (m.archived_at IS NULL OR ${includeArchived}) ORDER BY m.id DESC`:await sql`SELECT m.*,COALESCE((SELECT p.name FROM plans p WHERE p.id=m.plan_id),m.plan) AS plan,GREATEST(COALESCE((SELECT amount FROM plans WHERE id=m.plan_id),0),COALESCE((SELECT (amount-COALESCE(addon_amount,0))/COALESCE(duration_months,1) FROM membership_assignments WHERE member_id=m.id AND superseded_by IS NULL ORDER BY id DESC LIMIT 1),0)) AS current_plan_amount,(SELECT name FROM gym_locations WHERE id=m.location_id) AS "locationName",(SELECT COALESCE(NULLIF(gym_owner.gym_name,''),gym_owner.name) FROM users gym_owner WHERE gym_owner.id=m.admin_id) AS "gymName",to_char(m.joined,'YYYY-MM-DD') AS joined,to_char(m.valid_from,'YYYY-MM-DD') AS valid_from,to_char(m.valid_to,'YYYY-MM-DD') AS valid_to,to_char(m.dob,'YYYY-MM-DD') AS dob,EXISTS(SELECT 1 FROM member_pictures p WHERE p.member_id=m.id) AS has_picture FROM members m WHERE (m.archived_at IS NULL OR ${includeArchived}) AND m.admin_id=${gymId} AND (${!branch} OR m.location_id=${branch}) ORDER BY m.id DESC`;return response(rows.map(({password,password_ready,...m})=>({...m,plan:m.current_plan_items?.length>1?m.current_plan_items.map(row=>row.name).join(' + '):m.plan,age:m.dob?ageFromDateOfBirth(m.dob):m.age,status:m.archived_at?'Inactive':m.status,userType:'ME',registrationNo:m.public_id,memberId:m.public_id,profilePictureUrl:m.has_picture?'/api/member-photo?id='+m.id:null})));}
   if(req.method==='POST'){
    if(!['admin','manager'].includes(u.role))return fail('Sign in as an admin to add members',403);
-   const b=await req.json(),start=memberToday(),m=validateMember({...b,validFrom:start,validTo:start},{requireBasicInfo:true,requiredFields:memberBasicRequirements(u)});if(m.error)return fail(m.error,400);
+   const b=await req.json(),formPolicy=memberFormPolicy(u),start=memberToday();
+   if(!formPolicy.additional.enabled){for(const field of ['motherName','fatherName','identityType','identityNumber','profilePicture','additionalInfo'])delete b[field];}
+   if(b.biometricEnrollmentToken&&!enrollmentTokenHash(b.biometricEnrollmentToken))return fail('Invalid biometric registration token',400);
+   const noPlan=memberWithoutPlan(formPolicy,b);
+   if(noPlan&&b.biometricEnrollmentToken)return fail('Assign a membership plan before linking biometric registration',400);
+   if(noPlan){b.planId='';b.planItems=[];b.trainerId=null;}
+   if(!formPolicy.payment.enabled||noPlan){b.deferPayment=true;b.addonName='';b.addonAmount=0;b.trainerId=null;}
+   const sectionError=memberSectionError(b,formPolicy);if(sectionError)return fail(sectionError,400);
+   const m=validateMember({...b,validFrom:start,validTo:start},{requireBasicInfo:true,requiredFields:memberBasicRequirements(u),allowNoPlan:noPlan});if(m.error)return fail(m.error,400);
    if(m.groupName!=='Default'&&!(await sql`SELECT id FROM gym_member_groups WHERE admin_id=${gymId} AND name=${m.groupName}`).length)return fail('Select a valid group',400);
-   if(!PAYMENT_MODES.includes(b.paymentMode))return fail('Select Cash or Online payment',400);
+   if(!b.deferPayment&&!PAYMENT_MODES.includes(b.paymentMode))return fail('Select Cash or Online payment',400);
    if(typeof b.registrationToken!=='string'||!/^[a-f0-9]{64}$/.test(b.registrationToken))return fail('Reopen Add Member to generate a registration number',400);
    if(branch&&(b.locationId!==undefined&&Number(b.locationId)!==branch||b.locationName!==undefined&&b.locationName.trim().toLowerCase()!==u.location_name.toLowerCase()))return fail('Use your assigned location',403);
    const location=await resolveGymLocation(sql,gymId,branch?{locationId:branch}:b);
+   if(noPlan){const picture=await normalizeMemberPicture(b.profilePicture);const created=await createProfileOnlyMember(sql,{gymId,m,location,picture,token:tokenHash(b.registrationToken)});return created?response({memberId:created.public_id,registrationNo:created.public_id},201):fail('Registration expired. Reopen Add Member.',400);}
    const charge=await registrationCharge(sql,gymId,m.planId,b);
    if(charge.error)return fail(charge.error,400);
    Object.assign(m,charge.planItems?.length?{validFrom:charge.validFrom,validTo:charge.validTo}:memberFormDates({duration_days:charge.durationDays}));
