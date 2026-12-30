@@ -30,7 +30,7 @@ export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fe
    send=async body=>{const response=await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+config.token,'X-Device-Serial':serial},body:JSON.stringify(body)});if(!response.ok)throw Error('VAULT_SERVICE_UNAVAILABLE');return response.json();};
    ({job}=await send({action:'claim',...(adms?{restoreOnly:true,archivedRemoval:true,manualCopy:true}:{})}));if(!job){lastRun=new Date().toISOString();lastError=null;return;}
    if(!Number.isSafeInteger(job.id)||job.id<1||job.serial!==serial||!/^[A-Za-z0-9_-]{1,64}$/.test(job.pin||'')||!['remove','restore','backup'].includes(job.operation)||!/^[a-f0-9]{64}$/.test(job.leaseToken||''))throw Error('INVALID_LIFECYCLE_JOB');
-   const base={id:job.id,leaseToken:job.leaseToken},native={serial,pin:job.pin,deviceHost:target.host,port:target.port};
+   const base={id:job.id,leaseToken:job.leaseToken},native={serial,pin:job.pin,deviceHost:target.host,port:target.port,...(job.expiryGuard===true?{allowInactiveMember:true}:{})};
    if(adms){
     if(!['restore','remove'].includes(job.operation)&&!(job.operation==='backup'&&job.manualCopy===true))throw Error('INVALID_CLOUD_LIFECYCLE_JOB');
     heartbeat=setInterval(async()=>{if(renewing||leaseLost)return;renewing=true;try{if((await send({...base,action:'renew'})).renewed!==true)throw Error('LEASE_LOST');}catch{leaseLost=true;cancelSdk();}finally{renewing=false;}},20000);heartbeat.unref();
@@ -44,6 +44,7 @@ export function startTemplateWorker({serial,configPath,interval=15000,fetcher=fe
     }
     if(exported.exists){
      snapshot=templateSnapshot(exported.snapshot,native);
+     if(job.expiryGuard===true&&snapshot.fingers.length===0)throw Error('EXPIRY_BACKUP_FINGERPRINT_REQUIRED');
      const ack=await send({...base,action:'backup',snapshot});
      if(ack.backupVerified!==true||ack.digest!==snapshotDigest(snapshot))throw Error('BACKUP_NOT_CONFIRMED');
     }else{

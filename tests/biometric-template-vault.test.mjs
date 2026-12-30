@@ -7,6 +7,13 @@ import {templateSnapshot,sealTemplate,openTemplate,vaultContext,snapshotDigest} 
 import {startTemplateWorker} from '../scripts/biometric-template-worker.mjs';
 const snapshot={format:'zk-finger-vx10',serial:'TEST',pin:'ME-TEST-01',profile:{name:'Test Person',password:'',card:'0',privilege:0,enabled:true},fingers:[{index:1,flag:1,length:4,template:'dGVzdA=='}]};
 const job={id:1,serial:'TEST',pin:snapshot.pin,operation:'remove',leaseToken:'b'.repeat(64),backupSaved:false};
+
+test('expiry guard refuses removal when the reader does not export a recoverable fingerprint',async()=>{
+ const folder=mkdtempSync(join(tmpdir(),'expiry-backup-')),configPath=join(folder,'config.json'),actions=[],requests=[];
+ writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'TEST',token:'a'.repeat(64),deviceAdms:{enabled:true}}));
+ const worker=startTemplateWorker({serial:'TEST',configPath,interval:999999,sdk:async input=>{actions.push(input.action);assert.equal(input.allowInactiveMember,true);return {exists:true,snapshot:{...snapshot,fingers:[]}};},fetcher:async(url,options)=>{const body=JSON.parse(options.body);requests.push(body.action);return Response.json(body.action==='claim'?{job:{...job,expiryGuard:true}}:{retryQueued:true});}});
+ try{await worker.sync();assert.deepEqual(actions,['export']);assert.deepEqual(requests,['claim','failed']);assert.equal(worker.status().lastError,'EXPIRY_BACKUP_FINGERPRINT_REQUIRED');}finally{worker.stop();rmSync(folder,{recursive:true,force:true});}
+});
 test('cloud queue drains the next transfer immediately without waiting for the periodic timer',async()=>{
  const folder=mkdtempSync(join(tmpdir(),'worker-drain-')),configPath=join(folder,'config.json');writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'TEST',token:'a'.repeat(64),deviceAdms:{enabled:true}}));let claims=0,completed=0;
  const worker=startTemplateWorker({serial:'TEST',configPath,interval:999999,drain:true,sdk:async()=>({ok:true,restored:true}),fetcher:async(url,options)=>{const body=JSON.parse(options.body);if(body.action==='claim'){claims++;return Response.json({job:claims<=2?{...job,id:claims,operation:'restore',snapshot}:null});}if(body.action==='complete'){completed++;return Response.json({completed:true});}return Response.json({renewed:true});}});

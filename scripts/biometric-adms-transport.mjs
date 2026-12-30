@@ -16,7 +16,7 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
  }
  const safe=value=>{if(typeof value!=='string'||/[\x00-\x1f\x7f]/.test(value))throw Error('INVALID_ADMS_FIELD');return value;};
  const fields=line=>Object.fromEntries([...line.matchAll(/(?:^|\s)([A-Za-z][A-Za-z0-9]*)=([^\t\r\n]*)/g)].map(match=>[match[1].toLowerCase(),match[2]]));
- async function exported(pin){
+ async function exported(pin,allowInactiveMember=false){
   status('querying-device');
   const records=await run(pin,[`DATA QUERY USERINFO PIN=${pin}`,`DATA QUERY FINGERTMP PIN=${pin}`]);
   const users=records.filter(row=>row.type==='user');
@@ -24,9 +24,9 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
   if(users.length!==1)throw Error('ADMS_USER_QUERY_INCONSISTENT');
   const fingers=records.filter(row=>row.type==='finger');
   const u=users[0].fields,privilege=Number(u.pri??u.privilege);
-  if(privilege!==0)throw Error('PRIVILEGED_DEVICE_USER');
-  const card=u.card||'0';if(!/^\d{1,32}$/.test(card))throw Error('UNSUPPORTED_DEVICE_CARD');
-  const snapshot=templateSnapshot({format:'zk-finger-vx10',serial,pin,profile:{name:u.name||'',password:u.passwd||u.password||'',card:BigInt(card).toString(),privilege,enabled:true},fingers:fingers.map(({fields:f})=>({index:Number(f.fid??f.fingerid),flag:Number(f.valid??1),length:(f.tmp||'').length,template:f.tmp||''}))},{serial,pin});
+  if(privilege!==0&&!(allowInactiveMember&&pin.startsWith('ME-')&&privilege===1))throw Error('PRIVILEGED_DEVICE_USER');
+  const card=u.card||u.cardno||'0';if(!/^\d{1,32}$/.test(card))throw Error('UNSUPPORTED_DEVICE_CARD');
+  const snapshot=templateSnapshot({format:'zk-finger-vx10',serial,pin,profile:{name:u.name||'',password:u.passwd||u.password||'',card:BigInt(card).toString(),privilege:0,enabled:true},fingers:fingers.map(({fields:f})=>({index:Number(f.fid??f.fingerid),flag:Number(f.valid??1),length:(f.tmp||'').length,template:f.tmp||''}))},{serial,pin});
   return {ok:true,exists:true,snapshot};
  }
  return {
@@ -54,7 +54,7 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
 
    const prepared=preparedRemoval;preparedRemoval=null;
    if(input.action==='export'){
-    const result=await exported(pin);
+    const result=await exported(pin,input.allowInactiveMember===true);
     if(result.exists){const receipt=randomBytes(32).toString('hex');preparedRemoval={pin,digest:snapshotDigest(result.snapshot),receipt,expires:now()+5000};return {...result,removalReceipt:receipt};}
     return result;
    }
@@ -63,19 +63,19 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
    // Reuse only this transport's immediately preceding, confirmed export. A slow
    // backup, another operation, cancellation or unsolicited update forces a query.
    const current=input.action==='remove'&&prepared?.pin===pin&&prepared.receipt===input.removalReceipt&&now()<prepared.expires&&prepared.digest===snapshotDigest(saved)
-    ?{exists:true,snapshot:saved}:await exported(pin);
+    ?{exists:true,snapshot:saved}:await exported(pin,input.allowInactiveMember===true);
    if(input.action==='restore'){
-    if(current.exists&&snapshotDigest(current.snapshot)===snapshotDigest(saved)){status('restoration-confirmed');return {ok:true,restored:true};}
+    if(current.exists&&snapshotDigest(current.snapshot)===snapshotDigest(saved)&&input.allowInactiveMember!==true){status('restoration-confirmed');return {ok:true,restored:true};}
     if(current.exists){
      const existing=current.snapshot;
      if(existing.profile.privilege!==0||existing.fingers.some(finger=>!saved.fingers.some(old=>old.index===finger.index&&old.flag===finger.flag&&old.template===finger.template)))throw Error('DEVICE_USER_CONFLICT');
     }
     status('restoring-user');
-    await run(pin,[`DATA UPDATE USERINFO PIN=${pin}\tName=${safe(saved.profile.name)}\tPri=0\tPasswd=${safe(saved.profile.password)}\tCard=${safe(saved.profile.card)}`]);
+    await run(pin,[`DATA UPDATE USERINFO PIN=${pin}\tName=${safe(saved.profile.name)}\tPri=0\tPasswd=${safe(saved.profile.password)}\tCard=${safe(saved.profile.card)}\tValid=0\tStartDatetime=0\tEndDatetime=0`]);
     status('restoring-fingerprint');
     if(saved.fingers.length)await run(pin,saved.fingers.map(f=>`DATA UPDATE FINGERTMP PIN=${pin}\tFID=${f.index}\tSize=${f.template.length}\tValid=${f.flag}\tTMP=${f.template}`));
     status('verifying-restoration');
-    const verified=await exported(pin);
+    const verified=await exported(pin,input.allowInactiveMember===true);
     if(!verified.exists||snapshotDigest(verified.snapshot)!==snapshotDigest(saved))throw Error('DEVICE_RESTORE_NOT_CONFIRMED');
     status('restoration-confirmed');return {ok:true,restored:true};
    }

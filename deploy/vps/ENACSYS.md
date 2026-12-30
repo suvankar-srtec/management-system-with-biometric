@@ -121,3 +121,26 @@ Disconnected devices cannot receive a new restriction. An already delivered
 inactive-user setting remains on the reader, but an expiry occurring while
 it is offline requires native device validity rules for an offline guarantee.
 Do not describe a cloud attendance rejection as proof of physical access denial.
+
+## Fingerprint-only reader fallback
+
+For a fingerprint-only reader that stores expiry settings but continues verifying,
+`node scripts/enable-member-expiry-guard.mjs SERIAL --fingerprint-only` opts in
+that allocated reader. Other readers stay unchanged. Deploy the current web and
+receiver code together. The private backup key must already be configured.
+
+The guard queues removal for ineligible members and restoration after renewal.
+Before removal, the worker must export at least one Finger VX10 fingerprint,
+store the profile and templates as encrypted cloud data, verify the backup,
+renew its scoped lease, remove the terminal user and read back absence.
+Failed or unsupported exports leave the enrolled user untouched and expose a
+lifecycle error. Staff and privileged reader administrators are excluded.
+Renewal rechecks eligibility before restoring and verifying the saved data.
+
+This deliberately removes the enrollment from the reader, while retaining the
+cloud member, user ID, attendance and recoverable credentials. It is not a
+general face/palm backup facility. The device must be online to apply removal
+or restoration; expiry during an outage cannot be enforced by a cloud command.
+After enabling, run `diagnose-member-device-access.mjs MEMBER_ID` and confirm
+the remove job completed with a positive backup fingerprint count. Finally,
+use `/inspect-user` and a physical scan to verify the enrollment is absent.

@@ -1,3 +1,4 @@
+import {expiryGuardDDL} from './biometric-expiry-guard-schema.mjs';
 import {ensureBiometricVaultSchema} from './biometric-vault-schema.mjs';
 import {ensureBiometricRestoreSchema} from './biometric-restore-schema.mjs';
 import {ensureBiometricEnrollmentSchema} from './biometric-enrollment-schema.mjs';
@@ -89,4 +90,5 @@ export async function ensureBiometricSchema(sql){
  await ensureBiometricNameSchema(sql);
  await ensureBiometricVaultSchema(sql);
  await ensureBiometricRestoreSchema(sql);
+ await sql.transaction(expiryGuardDDL(sql));
 }

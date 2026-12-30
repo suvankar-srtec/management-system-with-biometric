@@ -10,6 +10,7 @@ const [schema]=await sql`SELECT EXISTS(SELECT 1 FROM information_schema.columns 
 if(!schema.ready){console.log(JSON.stringify({memberId,restrictionMigrationInstalled:false,nextStep:'Install the member access migration; the reader restriction is not configured.'},null,2));process.exitCode=1;}
 else{
  const rows=await sql`SELECT p.public_id AS member_id,p.status,to_char(p.valid_from,'YYYY-MM-DD') AS valid_from,to_char(p.valid_to,'YYYY-MM-DD') AS valid_to,(now() AT TIME ZONE 'Asia/Kolkata')::date AS today,
+ COALESCE((to_jsonb(d)->>'member_expiry_guard')::boolean,FALSE) AS expiry_guard_enabled,(SELECT j.operation FROM biometric_vault_jobs j WHERE j.device_id=m.device_id AND j.pin=m.pin ORDER BY j.id DESC LIMIT 1) AS lifecycle_operation,(SELECT j.state FROM biometric_vault_jobs j WHERE j.device_id=m.device_id AND j.pin=m.pin ORDER BY j.id DESC LIMIT 1) AS lifecycle_state,(SELECT j.error_code FROM biometric_vault_jobs j WHERE j.device_id=m.device_id AND j.pin=m.pin ORDER BY j.id DESC LIMIT 1) AS lifecycle_error,(SELECT b.fingerprint_count FROM biometric_template_backups b WHERE b.device_id=m.device_id AND b.pin=m.pin) AS backup_fingerprint_count,
  d.serial,d.enabled AS reader_enabled,d.released_at IS NOT NULL AS reader_released,d.receiver_registered_hash=d.token_hash AS receiver_registered,d.device_contact_at,d.capabilities->>'model' AS model,d.capabilities->>'firmware' AS firmware,
  q.id AS command_id,q.access_enabled,q.queued_at,q.acknowledged_at,q.return_code
  FROM members p LEFT JOIN biometric_mappings m ON m.member_id=p.id AND m.admin_id=p.admin_id
