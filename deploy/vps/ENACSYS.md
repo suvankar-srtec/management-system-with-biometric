@@ -144,3 +144,20 @@ or restoration; expiry during an outage cannot be enforced by a cloud command.
 After enabling, run `diagnose-member-device-access.mjs MEMBER_ID` and confirm
 the remove job completed with a positive backup fingerprint count. Finally,
 use `/inspect-user` and a physical scan to verify the enrollment is absent.
+
+## Admin password reveal
+
+Run `node scripts/configure-admin-password-vault.mjs` from `/var/www/enacsys`
+after pulling this version. It creates the encrypted-copy table and adds a
+dedicated random `ADMIN_PASSWORD_VAULT_KEY` to the private `.env.local`, preserving
+any existing key. Restart the web process with its ecosystem configuration and
+`--update-env` after building and copying standalone assets. Keep this key in
+private backups together with the database; losing it makes saved copies unreadable.
+
+Only the main superadmin (`sp00`) can request a reveal from the admin card's eye
+icon. Existing hash-only passwords cannot be recovered: reset them once through
+the card's pencil control to save an encrypted reveal copy. Login continues to
+use salted password hashes. A password change outside this control invalidates
+the saved copy. Reveals are audited without password values and automatically
+hidden after 20 seconds or when the page loses focus. Staff/member password
+controls do not offer reveal.
