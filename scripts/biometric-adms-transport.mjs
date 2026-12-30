@@ -6,11 +6,11 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
  const commands=new Map();
  const status=phase=>onStatus({phase,pin:operation?.pin});
  function finish(error){if(!operation)return;const current=operation;operation=null;clearTimeout(current.timer);clearTimeout(current.quietTimer);commands.clear();if(error)current.reject(error);else current.resolve(current.records);}
- function settled(){if(!operation||[...commands.values()].some(command=>command.code===null))return;clearTimeout(operation.quietTimer);operation.quietTimer=setTimeout(()=>finish(),[...commands.values()].every(command=>!command.text.startsWith('DATA QUERY '))?0:quiet);}
- function run(pin,texts){
+ function settled(){if(!operation||[...commands.values()].some(command=>command.code===null))return;clearTimeout(operation.quietTimer);operation.quietTimer=setTimeout(()=>{if(!operation)return;const failed=[...commands.values()].some(command=>command.code!==0);const absent=operation.allowMissingFinger&&operation.records.length===0&&[...commands.values()].some(command=>command.text===`DATA QUERY USERINFO PIN=${operation.pin}`&&command.code===0);finish(failed&&!absent?Error('ADMS_COMMAND_REJECTED'):undefined);},[...commands.values()].every(command=>!command.text.startsWith('DATA QUERY '))?0:quiet);}
+ function run(pin,texts,{allowMissingFinger=false}={}){
   if(closed||operation)return Promise.reject(Error('ADMS_TRANSPORT_BUSY'));
   return new Promise((resolve,reject)=>{
-   operation={pin,records:[],resolve,reject,timer:setTimeout(()=>finish(Error('ADMS_DEVICE_TIMEOUT')),timeout)};
+   operation={pin,allowMissingFinger,records:[],resolve,reject,timer:setTimeout(()=>finish(Error('ADMS_DEVICE_TIMEOUT')),timeout)};
    for(const text of texts){let id;do{id=randomInt(2000000000,2100000000);}while(commands.has(id));commands.set(id,{text,sent:false,code:null});}
   });
  }
@@ -18,7 +18,7 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
  const fields=line=>Object.fromEntries([...line.matchAll(/(?:^|\s)([A-Za-z][A-Za-z0-9]*)=([^\t\r\n]*)/g)].map(match=>[match[1].toLowerCase(),match[2]]));
  async function exported(pin,allowInactiveMember=false){
   status('querying-device');
-  const records=await run(pin,[`DATA QUERY USERINFO PIN=${pin}`,`DATA QUERY FINGERTMP PIN=${pin}`]);
+  const records=await run(pin,[`DATA QUERY USERINFO PIN=${pin}`,`DATA QUERY FINGERTMP PIN=${pin}`],{allowMissingFinger:true});
   const users=records.filter(row=>row.type==='user');
   if(users.length===0){if(records.some(row=>row.type==='finger'))throw Error('ADMS_USER_QUERY_INCONSISTENT');return {ok:true,exists:false,snapshot:null};}
   if(users.length!==1)throw Error('ADMS_USER_QUERY_INCONSISTENT');
@@ -40,7 +40,7 @@ export function createAdmsTransport({serial,timeout=90000,quiet=2000,onStatus=()
  }
  return {
   next(){const pending=[...commands].filter(([,command])=>!command.sent);if(!pending.length)return null;for(const [,command]of pending)command.sent=true;return pending.map(([id,command])=>`C:${id}:${command.text}\n`).join('');},
-  acknowledge(id,code,command){const item=commands.get(id);if(!item||!item.sent||item.code!==null||!['DATA',item.text.split(' ').slice(0,2).join(' ')].includes(command))return false;item.code=code;if(code!==0)finish(Error('ADMS_COMMAND_REJECTED'));else settled();return true;},
+  acknowledge(id,code,command){const item=commands.get(id);if(!item||!item.sent||item.code!==null||!['DATA',item.text.split(' ').slice(0,2).join(' ')].includes(command))return false;item.code=code;if(code!==0&&!(code===-10&&operation.allowMissingFinger&&item.text===`DATA QUERY FINGERTMP PIN=${operation.pin}`))finish(Error('ADMS_COMMAND_REJECTED'));else settled();return true;},
   observing(){return !!operation||!!preparedRemoval&&now()<preparedRemoval.expires;},
   observe(line,table){if(!operation){preparedRemoval=null;return;}if(line.length>70000)return;if(!/^(USER|USERINFO|FP|FINGERTMP)\s/.test(line)&&['USERINFO','USER','FINGERTMP','FP'].includes(table))line=table+' '+line;const match=/^(USER|USERINFO|FP|FINGERTMP)\s+(.*)$/.exec(line);if(!match)return;const row=fields(match[2]),rawPin=/\bPIN=([A-Za-z0-9_-]+)(?=\s|$)/i.exec(match[2])?.[1];if(rawPin===operation.pin&&row.pin!==operation.pin)return finish(Error('ADMS_QUERY_UNSUPPORTED'));if(row.pin!==operation.pin)return;const type=/^(USER|USERINFO)$/.test(match[1])?'user':'finger';if(operation.records.length>=11)return finish(Error('ADMS_QUERY_TOO_LARGE'));operation.records.push({type,fields:row});settled();},
   stop(){preparedRemoval=null;closed=true;finish(Error('ADMS_TRANSPORT_STOPPED'));},
