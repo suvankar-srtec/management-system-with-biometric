@@ -46,6 +46,21 @@ Compare tables, exact row counts, sequences, constraints and required functions.
 Test native-driver login, audit writes, member CRUD, attendance and device jobs
 against the rehearsal database before the production switch.
 
+On the prepared PostgreSQL 18 instance at local port 5433, run
+`node scripts/rehearse-enacsys-postgres.mjs` as root from `/var/www/enacsys`.
+It refuses an existing target credential file or `enacsys_app` role. It exports
+the Neon `public` schema using a shared read-only snapshot, creates a new
+timestamped rehearsal database, imports atomically and compares every table's
+row count with that snapshot. Non-default source extensions require review
+before provisioning. Source passwords stay in child process environments, not
+command arguments. Target credentials and dumps have private filesystem modes.
+The active `.env.local`, PM2 processes and source data are unchanged.
+
+The command reports `websiteSwitched: false` on success. Its credential file
+`/etc/enacsys/postgres-target.env`, dump files and any `.private-error.log` files
+must not be pasted into chat. If a phase fails, preserve its artifacts and
+investigate before retrying; the script never deletes an existing destination.
+
 ## Final cutover
 
 1. Schedule a brief maintenance period and prevent web/background database
