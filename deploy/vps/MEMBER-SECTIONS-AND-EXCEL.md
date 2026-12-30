@@ -23,7 +23,8 @@ is disabled or Record payment later is selected, the selected membership is
 recorded with zero paid; no receipt or payment row is invented. The balance can
 be paid later. A required payment cannot be deferred while Payment Info is enabled.
 
-Admin > Members now includes Import and Export below View Plan. Import supports
+Admin > Members includes one Import & Export submenu below View Plan. Its single
+page contains both the template/upload controls and the member export download. Import supports
 .xlsx files up to 5 MB, with at most 200 rows per upload. Download the template,
 fill the Members sheet and upload it. Review validation results, then explicitly
 click Import. Rows are saved sequentially through the existing scoped member
@@ -58,11 +59,10 @@ biometric keys unchanged. No receiver restart is required for this update.
 
 ## Sample workbook and later biometric enrollment
 
-Import includes both Download Excel template and Download sample Excel. The
-sample has all supported member headers, a detailed example row, a minimal
-example row and instructions. Replace or delete the example data before import.
-No member columns are compulsory. The sample uses an existing organization plan
-when a suitable plan is available; otherwise the examples are inactive profiles.
+The Import & Export page offers Download Excel template, Choose Excel file and
+Download members (.xlsx). The extra explanatory paragraph and sample download
+button are not displayed. No member columns are compulsory; the downloaded
+workbook includes detailed column instructions.
 
 If a referenced plan has no duration and no end date is supplied, its reference
 and supplied profile dates are retained as an inactive draft without a fabricated

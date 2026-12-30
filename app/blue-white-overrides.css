@@ -159,7 +159,7 @@ body .supervisor-focus-app>.sidebar>.nav-brand-credit+.sidebar-logout{margin-top
  body .native-app-drawer .native-logo-arch img{width:112px!important;height:112px!important;max-width:calc(100% - 30px)!important;max-height:calc(100% - 18px)!important;border-radius:50%!important;clip-path:circle(50%);object-fit:contain!important}
  body .native-app-drawer .mobile-drawer-scroll{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;display:flex;flex-direction:column;padding:3px 12px!important}
  body .native-app-drawer .mobile-drawer-navigation{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
- body .native-app-drawer .mobile-drawer-navigation>nav{display:flex;flex:1 1 auto;flex-direction:column;justify-content:space-evenly;gap:2px!important;min-height:0}
+ body .native-app-drawer .mobile-drawer-navigation>nav{display:flex;flex:0 0 auto;flex-direction:column;justify-content:flex-start;gap:6px!important;min-height:0}
  body .native-app-drawer .mobile-drawer-navigation button{min-height:43px!important;padding:6px 11px!important;margin:0!important;font-size:15px!important}
  body .native-app-drawer .native-drawer-bottom{flex:0 0 auto!important;padding:7px 12px max(12px,env(safe-area-inset-bottom))!important}
  body .native-app-drawer .native-drawer-bottom .mobile-drawer-support{display:none!important}

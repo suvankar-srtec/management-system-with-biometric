@@ -1176,11 +1176,11 @@ body .member-registration .member-plan-info-table #membership{max-width:275px!im
 .plan-package-select-row{display:flex;align-items:center;gap:8px}.plan-package-select-row select{flex:1;min-width:0;margin:0!important}.plan-package-select-row .plan-package-add{flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;font-size:24px;line-height:1}
 .plan-package-create{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:9px 0}.plan-package-create input{flex:1 1 180px;min-width:0;margin:0!important}.plan-package-create button{flex:0 0 auto}.plan-package-error{font-size:13px;color:#b91c1c}
 
-/* Use the available desktop navbar height for evenly spaced top-level menus.
+/* Keep top-level menus grouped with consistent gaps at every sidebar height.
    Expanded submenus grow the scrollable area, never the fixed sidebar. */
 @media screen and (min-width:851px){
  :root[data-gym-theme] body .app.management-app>.sidebar>.management-nav-wrap{display:flex!important;flex-direction:column!important;flex:1 1 0!important;min-height:0!important;max-height:none!important;padding:8px!important;overflow-y:auto!important;overflow-x:hidden!important}
- :root[data-gym-theme] body .app.management-app>.sidebar .sidebar-actions{display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;justify-content:space-between!important;min-height:100%!important;height:auto!important;width:100%!important;gap:10px!important;flex:1 0 auto!important;box-sizing:border-box!important}
+ :root[data-gym-theme] body .app.management-app>.sidebar .sidebar-actions{display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;justify-content:flex-start!important;min-height:0!important;height:auto!important;width:100%!important;gap:6px!important;flex:0 0 auto!important;box-sizing:border-box!important}
  :root[data-gym-theme] body .app.management-app>.sidebar .sidebar-actions>:is(button,.plan-menu){flex:0 0 auto!important;min-width:0!important;width:100%!important}
  :root[data-gym-theme] body .app.management-app>.sidebar .sidebar-actions>:is(button,.plan-menu)>.plan-menu-toggle,
  :root[data-gym-theme] body .app.management-app>.sidebar .sidebar-actions>button{min-height:40px!important;padding-block:9px!important}
@@ -1189,7 +1189,7 @@ body .member-registration .member-plan-info-table #membership{max-width:275px!im
  :root[data-gym-theme] body .app.management-app>.sidebar .sidebar-inline-submenu button{flex:0 0 auto!important;min-width:0!important;width:100%!important}
 }
 @media screen and (max-width:850px){
- :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-navigation :is(.sidebar-actions,.supervisor-task-nav){gap:9px!important;justify-content:flex-start!important}
+ :root[data-gym-theme] body dialog.mobile-drawer[open] .mobile-drawer-navigation :is(.sidebar-actions,.supervisor-task-nav){gap:6px!important;justify-content:flex-start!important}
 }
 
 /* Compact Follow Up form and readable inline history editing. */
@@ -1248,3 +1248,6 @@ body .member-registration .member-plan-info-table .plan-info-name-column{width:2
 @media screen and (min-width:851px){
  :root[data-gym-theme] body .app.management-app[data-workspace-role=superadmin]>.sidebar .sidebar-actions{justify-content:flex-start!important;min-height:0!important;flex:0 0 auto!important;gap:10px!important;margin-top:0!important}
 }
+
+/* Product name stays legible above the organization logo. */
+body .sidebar .navbar-system-name.enacsys-navbar-name,:root[data-gym-theme] body :is(.management-app,.supervisor-focus-app)>.sidebar .navbar-system-name.enacsys-navbar-name{font-family:inherit!important;font-size:20px!important;line-height:1.25!important;letter-spacing:.2px!important;margin:0 0 10px!important}body dialog.mobile-drawer[open] .mobile-drawer-navigation>.sidebar-actions{justify-content:flex-start!important;min-height:0!important;height:auto!important;flex:0 0 auto!important;gap:6px!important}

@@ -11,7 +11,7 @@ export default function MobileNavigation({user,onSignOut,children}){
  const dialog=useRef(null),trigger=useRef(null),titleId=useId();
  const memberDrawer=user.role==='member';
  const logo=user.gymLogo||'';
- const organization=user.gymName||(user.role==='superadmin'?'Membership Management System':'Organization');
+ const organization=user.gymName||(user.role==='superadmin'?'Enacsys':'Organization');
  useEffect(()=>{setNative(/MembershipAndroid\/|MembershipIOS\//.test(navigator.userAgent));},[]);
  async function loadSupport(){try{const contact=await requestApi('support','GET',undefined,{silent:true});setSupport(contact);setError('');}catch{setError('Support details are temporarily unavailable.');}}
  useEffect(()=>{

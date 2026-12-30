@@ -26,3 +26,5 @@ test('disabled target roles remove management capabilities even when the admin f
 });
 
 test('the merged Employee screen and department catalog remain available for manager-only access',()=>{const p=policy();p.roles.employee.enabled=false;p.roles.trainer.enabled=false;const user={role:'admin',organizationAccess:p};assert.equal(canUseScreen(user,'employees'),true);assert.equal(organizationActionError(user,'employee-roles'),null);assert.equal(organizationActionError(user,'employee-details'),null);assert.deepEqual(filterWorkspaceAccess({managers:[{id:2}],supervisors:[{id:3}]},user).managers,[{id:2}]);p.roles.manager.enabled=false;assert.equal(canUseScreen(user,'employees'),false);assert.equal(organizationActionError(user,'employee-roles').status,403);});
+
+test('combined member import and export screen follows member access',()=>{const p=policy();p.roles.admin.features=['plans'];assert.equal(canUseScreen({role:'admin',organizationAccess:p},'member-import-export'),false);p.roles.admin.features.push('members');assert.equal(canUseScreen({role:'admin',organizationAccess:p},'member-import-export'),true);});
