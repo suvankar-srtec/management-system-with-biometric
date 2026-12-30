@@ -4,7 +4,7 @@ import {parseEnv} from 'node:util';
 import {execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import pg from 'pg';
-import {directNeonUrl,quoteIdentifier,compareTableCounts} from '../lib/postgres-migration.mjs';
+import {directNeonUrl,neonDumpEnvironment,migrationFailureCategory,quoteIdentifier,compareTableCounts} from '../lib/postgres-migration.mjs';
 
 process.umask(0o077);
 const bin='/usr/pgsql-18/bin/',config='/etc/enacsys/postgres-target.env';
@@ -14,7 +14,7 @@ const database='enacsys_rehearsal_'+stamp,role='enacsys_app';
 let stage='preflight',source,target,transaction=false;
 function command(file,args,options={}){
  try{return execFileSync(file,args,{encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024,stdio:['pipe','pipe','pipe'],...options});}
- catch(error){writeFileSync(directory+'/rehearsal-'+stamp+'.private-error.log',String(error.stderr||error.code||'Command failed'),{mode:0o600});throw Error('COMMAND_FAILED');}
+ catch(error){const details=String(error.stderr||error.code||'Command failed');writeFileSync(directory+'/rehearsal-'+stamp+'.private-error.log',details,{mode:0o600});throw Error(migrationFailureCategory(details));}
 }
 const admin=(text,db='postgres')=>command('runuser',['-u','postgres','--',bin+'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-h','/var/run/postgresql','-U','postgres','-p','5433','-d',db],{input:text});
 async function counts(client){
@@ -43,7 +43,7 @@ try{
  stage='consistent_source_export';
  await source.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');transaction=true;
  const {rows:[snapshot]}=await source.query('SELECT pg_export_snapshot() AS id');
- command(bin+'pg_dump',['--format=custom','--schema=public','--no-owner','--no-acl','--no-password','--snapshot='+snapshot.id,'--file='+dump],{env:{...process.env,PGDATABASE:sourceUrl,PGCONNECT_TIMEOUT:'10'}});
+ command(bin+'pg_dump',['--format=custom','--schema=public','--no-owner','--no-acl','--no-password','--snapshot='+snapshot.id,'--file='+dump],{env:neonDumpEnvironment(sourceUrl,process.env)});
  chmodSync(dump,0o600);
  const sourceCounts=await counts(source);
  if(!['users','members','biometric_devices'].every(name=>Object.hasOwn(sourceCounts,name)))throw Error('SOURCE_APP_TABLES_MISSING');
@@ -68,7 +68,7 @@ try{
  if(Object.values(privileges).some(Boolean))throw Error('DESTINATION_ROLE_HAS_EXCESS_PRIVILEGES');
  console.log(JSON.stringify({rehearsalReady:true,database,port:5433,...check,users:targetCounts.users,members:targetCounts.members,devices:targetCounts.biometric_devices,sourceDump:dump,privateTargetConfig:config,websiteSwitched:false},null,2));
 }catch(error){
- console.error(JSON.stringify({rehearsalReady:false,stage,reason:stage==='preflight'&&/^[A-Z0-9_]+$/.test(error.message)?error.message:'MIGRATION_STEP_FAILED',activeConfigurationChanged:false,details:'Stop here and share this summary. Keep private error logs and credential files private.'}));process.exitCode=1;
+ console.error(JSON.stringify({rehearsalReady:false,stage,reason:/^[A-Z0-9_]+$/.test(error.message)?error.message:migrationFailureCategory(error.message),activeConfigurationChanged:false,details:'Stop here and share this summary. Keep private error logs and credential files private.'}));process.exitCode=1;
 }finally{
  if(transaction&&source)try{await source.query('ROLLBACK');}catch{}
  if(source)await source.end();if(target)await target.end();
