@@ -2,7 +2,7 @@
 import {readFileSync,writeFileSync,renameSync,chmodSync} from 'node:fs';
 import {parseEnv} from 'node:util';
 import {resolve} from 'node:path';
-import {neon} from '@neondatabase/serverless';
+import {createDatabaseClient as neon} from '../lib/database-client.mjs';
 process.umask(0o077);
 const file=resolve('.env.local'),original=readFileSync(file,'utf8');
 const settings=parseEnv(original);

@@ -1,6 +1,6 @@
 // Read-only diagnosis. Never prints device tokens, biometrics or account secrets.
 import env from '@next/env';
-import {neon} from '@neondatabase/serverless';
+import {createDatabaseClient as neon} from '../lib/database-client.mjs';
 env.loadEnvConfig(process.cwd());
 const memberId=process.argv[2];
 if(!memberId||!/^[A-Za-z0-9_-]{1,64}$/.test(memberId))throw Error('Usage: node scripts/diagnose-member-device-access.mjs MEMBER_ID');

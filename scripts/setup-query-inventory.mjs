@@ -1,5 +1,5 @@
 import nextEnv from '@next/env';
-import {neon} from '@neondatabase/serverless';
+import {createDatabaseClient as neon} from '../lib/database-client.mjs';
 import {ensureMemberQueriesSchema} from '../lib/member-queries-schema.mjs';
 import {ensureCommerceSchema} from '../lib/commerce-schema.mjs';
 import {ensureAuditSchema} from './audit-schema.mjs';

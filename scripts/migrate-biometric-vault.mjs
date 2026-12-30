@@ -1,5 +1,5 @@
 import env from '@next/env';
-import {neon} from '@neondatabase/serverless';
+import {createDatabaseClient as neon} from '../lib/database-client.mjs';
 import {ensureBiometricVaultSchema} from './biometric-vault-schema.mjs';
 env.loadEnvConfig(process.cwd());
 if(!process.env.DATABASE_URL)throw Error('DATABASE_URL is required');

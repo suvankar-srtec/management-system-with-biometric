@@ -1,5 +1,5 @@
 import env from '@next/env';
-import {neon} from '@neondatabase/serverless';
+import {createDatabaseClient as neon} from '../lib/database-client.mjs';
 import {ensureBiometricNameSchema} from './biometric-name-schema.mjs';
 env.loadEnvConfig(process.cwd());
 const sql=neon(process.env.DATABASE_URL);

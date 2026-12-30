@@ -1,5 +1,5 @@
 import nextEnv from '@next/env';
-import { neon } from '@neondatabase/serverless';
+import {createDatabaseClient as neon} from '../lib/database-client.mjs';
 import { DatabaseSync } from 'node:sqlite';
 nextEnv.loadEnvConfig(process.cwd());
 if(!process.env.DATABASE_URL){console.error('Configure DATABASE_URL in .env.local first.');process.exit(1);}

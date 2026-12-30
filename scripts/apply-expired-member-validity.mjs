@@ -1,6 +1,6 @@
 // Targeted native validity test; does not delete credentials or change cloud records.
 import env from '@next/env';
-import {neon} from '@neondatabase/serverless';
+import {createDatabaseClient as neon} from '../lib/database-client.mjs';
 env.loadEnvConfig(process.cwd());
 const [memberId,serial]=process.argv.slice(2);
 if(!/^ME-[A-Za-z0-9_-]{1,60}$/.test(memberId||'')||!/^[A-Za-z0-9_-]{1,64}$/.test(serial||''))throw Error('Usage: node scripts/apply-expired-member-validity.mjs MEMBER_ID DEVICE_SERIAL');

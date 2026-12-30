@@ -1,5 +1,5 @@
 import env from '@next/env';
-import {neon} from '@neondatabase/serverless';
+import {createDatabaseClient as neon} from '../lib/database-client.mjs';
 import {ensureBiometricRestoreSchema} from './biometric-restore-schema.mjs';
 env.loadEnvConfig(process.cwd());
 await ensureBiometricRestoreSchema(neon(process.env.DATABASE_URL));

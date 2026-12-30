@@ -1,5 +1,5 @@
 import nextEnv from '@next/env';
-import {neon} from '@neondatabase/serverless';
+import {createDatabaseClient as neon} from '../lib/database-client.mjs';
 import {ensureAccountIdSchema} from './account-id-schema.mjs';
 import {accountEnrollmentDDL} from './biometric-account-id-schema.mjs';
 import {ensureBiometricEnrollmentSchema} from './biometric-enrollment-schema.mjs';

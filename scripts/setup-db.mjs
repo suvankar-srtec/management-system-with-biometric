@@ -39,7 +39,7 @@ import {ensureGymLocationSchema} from './gym-location-schema.mjs';
 import {ensureMembershipIntegrity} from './membership-integrity.mjs';
 import {migratePublicIds} from './public-ids.mjs';
 import nextEnv from '@next/env';
-import { neon } from '@neondatabase/serverless';
+import {createDatabaseClient as neon} from '../lib/database-client.mjs';
 import { hashPassword } from '../lib/password.mjs';
 nextEnv.loadEnvConfig(process.cwd());
 if(!process.env.DATABASE_URL) { console.error('Add your Neon DATABASE_URL to .env.local, then run npm run db:setup.'); process.exit(1); }
