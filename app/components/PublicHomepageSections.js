@@ -30,14 +30,14 @@ function Phone({dashboard = false}) {
 export function MobileShowcase() {
   return <section className={styles.mobileSection} aria-labelledby="mobile-title">
     <div className={styles.mobileInner}>
-      <div className={styles.phones} role="img" aria-label="Illustrative mobile workspace showing a member profile and attendance dashboard"><div aria-hidden="true"><Phone/><Phone dashboard/></div><span className={styles.phonesCaption}>Illustrative workspace previews</span></div>
-      <div className={styles.mobileCopy}><span className={styles.eyebrow}>YOUR WORKSPACE, ANYWHERE</span><h2 id="mobile-title">Big picture.<br/><span>Smaller screen.</span></h2><p>Access members, attendance and reports from your phone, tablet or desktop.</p><a href="/login" target="_blank" rel="noopener noreferrer">Open your workspace <span aria-hidden="true">&#8599;</span></a><small>Sign in through your browser. No download needed.</small></div>
+      <div className={styles.phones} role="img" aria-label="Illustrative mobile workspace showing a member profile and attendance dashboard"><div aria-hidden="true"><Phone/><Phone dashboard/></div></div>
+      <div className={styles.mobileCopy}><span className={styles.eyebrow}>YOUR WORKSPACE, ANYWHERE</span><h2 id="mobile-title">Big picture.<br/><span>Smaller screen.</span></h2><p>Access members, attendance and reports from your phone, tablet or desktop.</p><a href="/login" target="_blank" rel="noopener noreferrer">Open your workspace <span aria-hidden="true">&#8599;</span></a></div>
     </div>
   </section>;
 }
 
 export function ContactSection() {
-  return <section id="contact" className={styles.contactSection} aria-labelledby="contact-title"><div className={styles.contactInner}><span className={styles.contactEyebrow}>LET’S TALK</span><h2 id="contact-title">Find your fit with Enacsys.</h2><p>Leave your details. Our team will contact you.</p><PublicContactForm/></div></section>;
+  return <section id="contact" className={styles.contactSection} aria-labelledby="contact-title"><div className={styles.contactInner}><span className={styles.contactEyebrow}>LET’S TALK</span><h2 id="contact-title">Find your fit with Enacsys.</h2><PublicContactForm/></div></section>;
 }
 
 export function PublicFooter() {

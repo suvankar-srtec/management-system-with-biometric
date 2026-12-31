@@ -31,7 +31,7 @@ export default function PublicContactForm() {
     </div>
     <div className={styles.contactTrap} aria-hidden="true"><label>Leave this blank<input name="website" tabIndex={-1} autoComplete="off"/></label></div>
     <button type="submit" disabled={state.busy}>{state.busy ? 'Sending…' : 'Contact Us'} <span aria-hidden="true">&#8594;</span></button>
-    <p className={styles.contactPrivacy}>By submitting, you agree that Digigraptek may contact you about your enquiry.</p>
+
     <div aria-live="polite" aria-atomic="true">{state.sent && <p className={styles.contactSuccess}>Thank you! Your enquiry has been sent. Our team will be in touch.</p>}{state.error && <p className={styles.contactError} role="alert">{state.error}</p>}</div>
   </form>;
 }

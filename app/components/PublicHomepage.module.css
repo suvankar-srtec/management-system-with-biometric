@@ -366,3 +366,16 @@
 @media(max-width:850px){.timelineList>li:last-child:after{left:32px}}
 @media(max-width:600px){.timelineList>li:last-child:after{left:24px;top:24px}}
 @media(max-width:359px){.timelineList>li:last-child:after{left:20px;top:20px}}
+/* Larger section labels while preserving the four typography roles. */
+.page .heroCopy>.eyebrow,
+.page .sectionHeading>.eyebrow,
+.page .timelineHeading>.eyebrow,
+.page .mobileCopy>.eyebrow,
+.page .contactInner>.contactEyebrow{display:inline-block;font-size:16px;line-height:1.75;letter-spacing:1.6px}
+@media(max-width:720px){
+ .page .heroCopy>.eyebrow,
+ .page .sectionHeading>.eyebrow,
+ .page .timelineHeading>.eyebrow,
+ .page .mobileCopy>.eyebrow,
+ .page .contactInner>.contactEyebrow{font-size:14px;letter-spacing:1.2px}
+}
