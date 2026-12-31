@@ -1,0 +1,2 @@
+import env from '@next/env';import {createDatabaseClient} from '../lib/database-client.mjs';import {ensurePlanPackageSchema} from './plan-package-schema.mjs';
+env.loadEnvConfig(process.cwd());try{await ensurePlanPackageSchema(createDatabaseClient());console.log('Package storage ready. Existing plans, memberships and payments are unchanged.');}catch(error){console.error('Package migration failed',{code:error.code||error.name});process.exitCode=1;}

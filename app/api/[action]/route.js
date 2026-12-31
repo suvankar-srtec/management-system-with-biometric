@@ -1,3 +1,4 @@
+import {planPackagesApi} from '../../../lib/plan-packages-api.js';
 import {memberExcelRequirements,memberExcelPolicy} from '../../../lib/member-spreadsheet.mjs';
 import {deliveryPolicyError} from '../../../lib/delivery-policy.mjs';
 import {returningMemberApi} from '../../../lib/returning-member-api.js';
@@ -79,7 +80,7 @@ const fail=(error,status)=>response({error},status);
 async function handle(req,context) {
 try {
  const {action}=await context.params;
- if(!['returning-member','today-attendance','plan-custom-fields','account-plan','trainers','trainer-access','trainer-workspace','trainer-member-pass','member-transfer','announcements','announcement-file','support','workspace','employee-roles','employees','employee-details','member-queries','product-inventory','support','gym-subscription','membership-addons','lead-followups','membership-renew','member-groups','leads','staff-pass','supplement-image','supplements','supplement-cart','supplement-orders','payment-info','admin-recent-activity','gym-logo','member-time-calendar','gym-time-report','videos','video-stream','member-login','member-pass','member-otp-request','member-otp-verify','member-otp-set-password','otp-request','otp-verify','otp-set-password','manager-registration','managers','manager-dashboard','audit','gym-locations','supervisor-summary','gate-pass','gate-pass-scan','whatsapp-gate-pass','login','logout','me','superadmins','admins','members','supervisors','credentials','plans','member-photo','member-registration','memberships','membership-payments','users','attendance'].includes(action))return fail('Not found',404);
+ if(!['plan-packages','returning-member','today-attendance','plan-custom-fields','account-plan','trainers','trainer-access','trainer-workspace','trainer-member-pass','member-transfer','announcements','announcement-file','support','workspace','employee-roles','employees','employee-details','member-queries','product-inventory','support','gym-subscription','membership-addons','lead-followups','membership-renew','member-groups','leads','staff-pass','supplement-image','supplements','supplement-cart','supplement-orders','payment-info','admin-recent-activity','gym-logo','member-time-calendar','gym-time-report','videos','video-stream','member-login','member-pass','member-otp-request','member-otp-verify','member-otp-set-password','otp-request','otp-verify','otp-set-password','manager-registration','managers','manager-dashboard','audit','gym-locations','supervisor-summary','gate-pass','gate-pass-scan','whatsapp-gate-pass','login','logout','me','superadmins','admins','members','supervisors','credentials','plans','member-photo','member-registration','memberships','membership-payments','users','attendance'].includes(action))return fail('Not found',404);
  if(['POST','PATCH','DELETE'].includes(req.method)&&!sameRequestOrigin(req))return fail('Invalid origin',403);
  if(action==='logout')return await logoutApi(req,database);
  if(['credentials','whatsapp-gate-pass','otp-request','member-otp-request'].includes(action)){const deliveryError=deliveryPolicyError(action,['otp-request','member-otp-request'].includes(action)?await req.clone().json():undefined);if(deliveryError)return fail(deliveryError.error,deliveryError.status);}
@@ -119,7 +120,7 @@ try {
  if(action==='plan-custom-fields')return await planCustomFieldsApi(req,u,sql);
  const gymId=u.role==='manager'?u.created_by:u.id,branch=u.role==='manager'?u.location_id:null;
  if(u.role==='manager'&&!branch)return fail('Assigned location required',403);
- if(u.role==='manager'&&!['returning-member','announcements','announcement-file','support','workspace','employee-roles','employees','employee-details','product-inventory','membership-addons','lead-followups','membership-renew','member-groups','leads','gate-pass-scan','staff-pass','supplement-cart','supplement-image','supplements','supplement-orders','payment-info','me','logout','manager-dashboard','member-time-calendar','gym-time-report','supervisors','attendance','credentials','member-photo','members','member-registration','plans','gym-locations','gym-logo','memberships','membership-payments','videos','video-stream','audit','admin-recent-activity','gate-pass','whatsapp-gate-pass','managers','manager-registration'].includes(action))return fail('Manager access is limited to your assigned location',403);
+ if(u.role==='manager'&&!['plan-packages','returning-member','announcements','announcement-file','support','workspace','employee-roles','employees','employee-details','product-inventory','membership-addons','lead-followups','membership-renew','member-groups','leads','gate-pass-scan','staff-pass','supplement-cart','supplement-image','supplements','supplement-orders','payment-info','me','logout','manager-dashboard','member-time-calendar','gym-time-report','supervisors','attendance','credentials','member-photo','members','member-registration','plans','gym-locations','gym-logo','memberships','membership-payments','videos','video-stream','audit','admin-recent-activity','gate-pass','whatsapp-gate-pass','managers','manager-registration'].includes(action))return fail('Manager access is limited to your assigned location',403);
  if(['announcements','announcement-file'].includes(action))return await announcementsApi(action,req,u,sql);
  if(action==='workspace')return await workspaceApi(req,u,sql);
  if(action==='employee-roles')return await employeeRolesApi(req,u,sql);
@@ -235,6 +236,7 @@ try {
   if(updated.length&&biometricWrite?.config)after(()=>notifyBiometricWorker());
   return updated.length?response({...publicUser({...updated[0],location_name:assignedLocation?.name}),...(biometricWrite?.config?{biometricConfig:receiverConfig(req,biometricWrite.config)}:{})}):fail('User not found',404);
  }
+ if(action==='plan-packages')return planPackagesApi(req,u,sql);
  if(req.method==='DELETE'){
   if(action==='members'){const result=await deleteMemberApi(req,u,sql);if(result.ok)after(()=>notifyBiometricWorker());return result;}
   const b=await req.json();if(!Number.isInteger(b.id)||b.id<=0)return fail('Invalid record',400);
@@ -271,14 +273,14 @@ try {
    const b=await req.json(),plan=validatePlan(b);if(plan.error)return fail(plan.error,400);
    if(req.method==='PATCH'){
     if(!Number.isInteger(b.id)||b.id<=0)return fail('Invalid plan',400);
-    const [updated]=await sql`UPDATE plans SET name=${plan.name},duration_days=COALESCE(${plan.durationDays},duration_days),amount=${plan.amount},description=${plan.description},category=${plan.category} WHERE id=${b.id} AND (${u.role}='superadmin' OR admin_id=${gymId}) AND archived=FALSE RETURNING id,name,duration_days,amount,description,category`;
+    const [updated]=await sql`UPDATE plans SET name=${plan.name},duration_days=COALESCE(${plan.durationDays},duration_days),amount=${plan.amount},description=${plan.description},category=${plan.category} WHERE id=${b.id} AND (${u.role}='superadmin' OR admin_id=${gymId}) AND archived=FALSE AND NOT EXISTS(SELECT 1 FROM gym_plan_packages pkg WHERE pkg.admin_id=plans.admin_id AND lower(pkg.name)=lower(${plan.category}) AND pkg.archived) RETURNING id,name,duration_days,amount,description,category`;
     return updated?response(updated):fail('Plan not found',404);
    }
    const adminId=u.role==='admin'?u.id:Number(b.adminId);
    if(!Number.isInteger(adminId)||adminId<1)return fail('Select a organization',400);
    const [gym]=await sql`SELECT id FROM users WHERE id=${adminId} AND role='admin'`;if(!gym)return fail('Select a valid organization',400);
-   const [created]=await sql`INSERT INTO plans(admin_id,name,duration_days,amount,description,category) VALUES(${adminId},${plan.name},${plan.durationDays},${plan.amount},${plan.description},${plan.category}) ON CONFLICT DO NOTHING RETURNING id,name,duration_days,amount,description,category`;
-   return created?response(created,201):fail('Plan already exists',409);
+   const [created]=await sql`INSERT INTO plans(admin_id,name,duration_days,amount,description,category) SELECT ${adminId},${plan.name},${plan.durationDays},${plan.amount},${plan.description},${plan.category} WHERE NOT EXISTS(SELECT 1 FROM gym_plan_packages pkg WHERE pkg.admin_id=${adminId} AND lower(pkg.name)=lower(${plan.category}) AND pkg.archived) ON CONFLICT DO NOTHING RETURNING id,name,duration_days,amount,description,category`;
+   return created?response(created,201):fail('Plan already exists, or the package was removed. Reopen Add Plan and select an available package.',409);
   }
  }
  if(action==='member-registration'&&req.method==='POST'){

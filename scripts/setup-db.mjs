@@ -5,6 +5,7 @@ import {ensureMemberAdditionalInfoSchema} from './member-additional-info-schema.
 import {ensureMemberDetailKeysSchema} from './member-detail-keys-schema.mjs';
 import {ensureOrganizationAccessSchema} from './organization-access-schema.mjs';
 import {ensurePlanDiscountSchema} from './plan-discount-schema.mjs';
+import {ensurePlanPackageSchema} from './plan-package-schema.mjs';
 import {ensurePlanCategorySchema} from './plan-category-schema.mjs';
 import {ensureTrainerSchema} from './trainer-schema.mjs';
 import {ensureAnnouncementsSchema} from './announcements-schema.mjs';
@@ -72,6 +73,7 @@ await sql`ALTER TABLE plans ADD COLUMN IF NOT EXISTS amount NUMERIC(12,2) CHECK(
 await sql`ALTER TABLE plans ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''`;
 await sql`ALTER TABLE plans ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE`;
 await ensurePlanCategorySchema(sql);
+await ensurePlanPackageSchema(sql);
 await sql`ALTER TABLE members DROP CONSTRAINT IF EXISTS members_plan_check`;
 await sql`ALTER TABLE members ADD COLUMN IF NOT EXISTS plan_id INTEGER REFERENCES plans(id)`;
 await sql`INSERT INTO plans(admin_id,name) SELECT DISTINCT m.admin_id,m.plan FROM members m WHERE m.plan_id IS NULL AND NOT EXISTS(SELECT 1 FROM plans p WHERE p.admin_id=m.admin_id AND lower(p.name)=lower(m.plan)) ON CONFLICT DO NOTHING`;

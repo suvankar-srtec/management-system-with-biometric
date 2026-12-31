@@ -1251,3 +1251,5 @@ body .member-registration .member-plan-info-table .plan-info-name-column{width:2
 
 /* Product name stays legible above the organization logo. */
 body .sidebar .navbar-system-name.enacsys-navbar-name,:root[data-gym-theme] body :is(.management-app,.supervisor-focus-app)>.sidebar .navbar-system-name.enacsys-navbar-name{font-family:inherit!important;font-size:20px!important;line-height:1.25!important;letter-spacing:.2px!important;margin:0 0 10px!important}body dialog.mobile-drawer[open] .mobile-drawer-navigation>.sidebar-actions{justify-content:flex-start!important;min-height:0!important;height:auto!important;flex:0 0 auto!important;gap:6px!important}
+
+.plan-package-select-row .plan-package-remove,.plan-package-heading .package-heading-remove{display:inline-grid;place-items:center;flex:0 0 38px;width:38px;min-height:38px;padding:0!important;border:1px solid #efb7b7!important;border-radius:9px;background:#fff5f5!important;color:#b42318!important;font-size:24px;line-height:1}.plan-package-heading h2{display:flex;align-items:center;gap:12px}.plan-package-heading{flex-wrap:wrap}.package-heading-remove:disabled,.plan-package-remove:disabled{opacity:.5}
