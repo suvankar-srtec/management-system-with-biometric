@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {faceEnrollmentReadiness, enableFaceEnrollment} from '../lib/face-enrollment-readiness.mjs';
 const now = Date.now();
 const serial = 'FACE-TEST';
-function fixture({installed = true, device = {}} = {}) {
+function fixture({installed = true, device = {}, history = []} = {}) {
   let writes = 0;
   const row = device === null ? null : {serial, enabled: true, assigned: true, released: false, remote_enrollment_enabled: true, organization_enabled: true, receiver_ready: true, face_support: 'true', device_contact_at: new Date(now).toISOString(), ...device};
   const sql = async (parts, ...values) => {
@@ -12,10 +12,27 @@ function fixture({installed = true, device = {}} = {}) {
     assert.deepEqual(values, [serial]);
     assert.doesNotMatch(query, /SELECT\s+(?:d\.)?(?:token_hash|receiver_config_ciphertext)|template|password/i);
     if (query.startsWith('UPDATE')) {assert.match(query, /d.serial=/);assert.match(query, /AND d.enabled AND d.released_at IS NULL/);writes++;row.remote_enrollment_enabled = true;return [{serial}];}
-    return row ? [row] : [];
+    return [...history, ...(row ? [row] : [])];
   };
   return {sql, writes: () => writes};
 }
+test('current allocation takes precedence over stale released reader history', async () => {
+  const f = fixture({history: [{serial, released: true, enabled: false, face_support: null, device_contact_at: new Date(0).toISOString()}]});
+  const result = await faceEnrollmentReadiness(f.sql, serial, now);
+  assert.equal(result.code, 'READY_FOR_PHYSICAL_TEST');
+  assert.equal(result.online, true);
+  assert.equal(result.faceSupport, 'reported_supported');
+  assert.equal(result.activeAllocations, 1);
+  assert.equal(result.releasedRecords, 1);
+  assert.equal(f.writes(), 0);
+});
+test('released-only reader remains blocked with no current allocation', async () => {
+  const f = fixture({device: {released: true}});
+  const result = await faceEnrollmentReadiness(f.sql, serial, now);
+  assert.equal(result.code, 'DEVICE_RELEASED');
+  assert.equal(result.activeAllocations, 0);
+  assert.equal(result.releasedRecords, 1);
+});
 test('face readiness requires reported support and still needs a physical camera test', async () => {
   for (const face_support of ['true', null]) {
     const {sql} = fixture({device: {face_support}});

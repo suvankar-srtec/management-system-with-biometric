@@ -11,7 +11,7 @@ try {
   const jobs = report.schemaInstalled && report.found ? await sql`SELECT j.id,j.created_at,j.dispatched_at,j.completed_at,j.return_code,j.face_upload_verified_at,
     t.used_at IS NOT NULL AS linked,t.expires_at<=now() AS expired
     FROM biometric_remote_jobs j JOIN biometric_devices d ON d.id=j.device_id JOIN biometric_enrollments t ON t.token_hash=j.token_hash
-    WHERE d.serial=${serial} AND j.enrollment_method='face' ORDER BY j.id DESC LIMIT 5` : [];
+    WHERE d.serial=${serial} AND d.released_at IS NULL AND j.enrollment_method='face' ORDER BY j.id DESC LIMIT 5` : [];
   console.log(JSON.stringify({readOnly: true, ...report, recentFaceRequests: jobs}, null, 2));
 } catch (error) {
   console.error(JSON.stringify({readOnly: true, inspectionFailed: true, code: error.code || 'DATABASE_UNAVAILABLE'}));
