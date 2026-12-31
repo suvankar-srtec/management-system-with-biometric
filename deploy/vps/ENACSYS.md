@@ -1,6 +1,6 @@
 # enacsys.in: separate installation on the existing VPS
 
-Target: AlmaLinux 9, 66.116.244.194. Existing PM2 services and databases remain in place.
+Target: AlmaLinux 9 on your VPS (`YOUR_VPS_HOST`). Existing PM2 services and databases remain in place.
 Application directory: `/var/www/enacsys`. Proposed loopback web port: `3040`;
 recheck availability before starting. PM2 application name: `enacsys`.
 
