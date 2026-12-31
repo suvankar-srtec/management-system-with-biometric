@@ -24,3 +24,12 @@ README.md
 # Native app projects are built locally, separately from the web deployment.
 mobile/
 artifacts/
+
+# Private notes are excluded from CLI uploads as well as Git.
+.private-docs/
+**/*.md
+**/*.mdx
+**/*.markdown
+!**/LICENSE.md
+!**/COPYING.md
+!**/NOTICE.md

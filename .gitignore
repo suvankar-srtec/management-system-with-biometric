@@ -28,3 +28,14 @@ playwright-report/
 *.xcarchive/
 *.jks
 *.keystore
+
+# Operational notes stay local; publish only essential repository documentation.
+.private-docs/
+*.md
+*.mdx
+*.markdown
+!/README.md
+!/AGENTS.md
+!**/LICENSE.md
+!**/COPYING.md
+!**/NOTICE.md

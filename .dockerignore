@@ -24,3 +24,12 @@ playwright-report
 **/*.keystore
 **/*.apk
 **/*.aab
+
+# Private notes are excluded from local Docker build contexts as well as Git.
+.private-docs
+**/*.md
+**/*.mdx
+**/*.markdown
+!**/LICENSE.md
+!**/COPYING.md
+!**/NOTICE.md
