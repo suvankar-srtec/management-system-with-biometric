@@ -54,3 +54,16 @@ test('serial-specific connection files support the primary device without replac
   assert.throws(()=>readConnectionFile(legacy,'MISSING'));
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
+
+test('capability inspection is local-only and returns only the selected configured reader',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'capability-hub-'));
+ const server=createReceiverHub({primarySerial:'CAP',primaryDatabasePath:join(directory,'test.sqlite'),configDirectory:directory,createDeviceReceiver:()=>{const reader=new EventEmitter();reader.capabilityInspection=()=>({serial:'CAP',capabilities:null,infoRequested:false,infoReturnCode:null});return reader;}});
+ try{
+  server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port+'/inspect-capabilities?SN=';
+  assert.equal((await fetch(base+'CAP',{headers:{Origin:'https://enacsys.in'}})).status,403);
+  assert.equal((await fetch(base+'CAP',{method:'POST'})).status,405);
+  assert.equal((await fetch(base+'UNKNOWN')).status,404);
+  const response=await fetch(base+'CAP');assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{readOnly:true,serial:'CAP',capabilities:null,infoRequested:false,infoReturnCode:null});
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});

@@ -4,6 +4,7 @@ import {biometricUploadInbox} from './biometric-upload-inbox.mjs';
 import {startTemplateWorker} from './biometric-template-worker.mjs';
 import {createReceiverHub} from './biometric-receiver-hub.mjs';
 import http from 'node:http';
+import {randomInt} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
@@ -26,6 +27,8 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  db.exec('CREATE TABLE IF NOT EXISTS device_capabilities(serial TEXT PRIMARY KEY,report TEXT NOT NULL)');
  let capabilities=null;try{const saved=db.prepare('SELECT report FROM device_capabilities WHERE serial=?').get(serial);if(saved)capabilities=JSON.parse(saved.report);}catch{}
  let lastContact=null,lastCommandPoll=null,lastUploadTable=null;
+ const infoProbe={id:randomInt(1800000000,1900000000),sent:false,returnCode:null};
+ let operationalCommandSent=false;
  const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval,deviceContact:()=>lastContact,deviceCapabilities:()=>capabilities});
  const saveCapabilities=report=>{
   if(!report)return;
@@ -74,13 +77,33 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     // No deletion commands or template requests. Never advance device stamps.
     return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=${Number.isInteger(devicePollDelay)&&devicePollDelay>=3&&devicePollDelay<=60?devicePollDelay:30}\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nPushOptions=${capabilityOptionNames.join(',')}\nRealtime=1\nEncrypt=0\n`);
    }
-   if(req.method==='GET'&&endpoint==='/iclock/getrequest')return send(200,admsTransport?.observing()?(admsTransport.next()||'OK'):(allowDeviceCommands?((await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next()||'OK'):'OK'));
+   if(req.method==='GET'&&endpoint==='/iclock/getrequest'){
+    if(admsTransport?.observing())return send(200,admsTransport.next()||'OK');
+    if(!allowDeviceCommands)return send(200,'OK');
+    const command=(await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next();
+    if(command){operationalCommandSent=true;return send(200,command);}
+    // One read-only firmware INFO request per receiver startup when passive
+    // capability reports are absent. Never interrupt an active transport job.
+    if(!infoProbe.sent&&!operationalCommandSent&&typeof capabilities?.methods?.face!=='boolean'){
+     infoProbe.sent=true;
+     return send(200,`C:${infoProbe.id}:INFO\n`);
+    }
+    return send(200,'OK');
+   }
    if(endpoint==='/iclock/devicecmd'&&['GET','POST'].includes(req.method)){
     let results=[url.searchParams];
     if(req.method==='POST'){
      let size=0;const chunks=[];
      for await(const chunk of req){size+=chunk.length;if(size>8192)return send(413,'Result too large');chunks.push(chunk);}
-     results=Buffer.concat(chunks).toString('utf8').trim().split(/\r?\n/).filter(Boolean).map(line=>new URLSearchParams(line));
+     const lines=Buffer.concat(chunks).toString('utf8').trim().split(/\r?\n/).filter(Boolean);
+     const first=new URLSearchParams(lines[0]||'');
+     if(infoProbe.sent&&Number(first.get('ID'))===infoProbe.id&&first.get('CMD')==='INFO'){
+      if(!/^-?\d{1,10}$/.test(first.get('Return')||''))return send(400,'Invalid INFO result');
+      infoProbe.returnCode=Number(first.get('Return'));
+      if(infoProbe.returnCode===0)saveCapabilities(parseCapabilityOptions(lines.slice(1).join('\n')));
+      return send(200,'OK');
+     }
+     results=lines.map(line=>new URLSearchParams(line));
     }
     if(!results.length||results.length>20||results.some(result=>!/^\d{1,10}$/.test(result.get('ID')||'')||! /^-?\d{1,10}$/.test(result.get('Return')||'')))return send(400,'Invalid command result');
     for(const result of results){
@@ -143,6 +166,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
   } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
  });
  server.deviceCapabilities=()=>capabilities;
+ server.capabilityInspection=()=>({serial,lastContact,capabilities,infoRequested:infoProbe.sent,infoReturnCode:infoProbe.returnCode});
  server.receiverStatus=()=>({cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),biometricInbox:biometricInbox.status(),lastContact,lastCommandPoll,lastUploadTable,commandsEnabled:allowDeviceCommands,transportBusy:!!admsTransport?.observing(),punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count});
  server.wakeRestoration=()=>{void cloud.sync();void lifecycle.sync();};
  server.cancelDeviceWork=()=>admsTransport?.cancel();

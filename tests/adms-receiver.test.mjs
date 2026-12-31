@@ -150,3 +150,17 @@ test('heartbeat capability flags enable only the reporting reader without creati
   assert.equal(server.deviceCapabilities().methods.face,false);
  }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
 });
+
+test('missing capabilities cause one read-only INFO probe and sanitized metadata response',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-info-probe-')),server=createReceiver({serial:'INFOQUERY',databasePath:join(directory,'attendance.sqlite')});
+ try{
+  server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+  const command=await(await fetch(base+'/iclock/getrequest?SN=INFOQUERY')).text();
+  const match=/^C:(\d+):INFO\n$/.exec(command);assert.ok(match);
+  assert.equal(await(await fetch(base+'/iclock/getrequest?SN=INFOQUERY')).text(),'OK');
+  const response=await fetch(base+'/iclock/devicecmd?SN=INFOQUERY',{method:'POST',body:`ID=${match[1]}&Return=0&CMD=INFO\nDeviceName=Test reader\nFirmVer=Test firmware\nFaceFunOn=1,FingerFunOn=1\nPasswd=private\nTMP=private-template`});
+  assert.equal(response.status,200);assert.equal(server.deviceCapabilities().methods.face,true);
+  const report=server.capabilityInspection();assert.equal(report.infoRequested,true);assert.equal(report.infoReturnCode,0);
+  assert.equal(JSON.stringify(report).includes('private'),false);
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});

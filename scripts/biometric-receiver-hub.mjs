@@ -48,6 +48,15 @@ export function createReceiverHub({primarySerial,primaryDatabasePath,databasePat
     Promise.resolve().then(()=>receiver.setMemberValidity(value.pin,value.from,value.to)).then(result=>send(200,result)).catch(error=>send(409,{error:'Member validity update not confirmed',code:['INVALID_MEMBER_VALIDITY','DEVICE_MEMBER_NOT_FOUND','ADMS_COMMAND_REJECTED','ADMS_DEVICE_TIMEOUT','ADMS_TRANSPORT_BUSY'].includes(error.message)?error.message:'DEVICE_VALIDITY_FAILED'}));
    });return;
   }
+  if(url.pathname==='/inspect-capabilities'){
+   if(!local(req.socket.remoteAddress)||req.headers.origin)return send(403,{error:'Local terminal access only'});
+   if(req.method!=='GET')return send(405,{error:'Unsupported request'});
+   const serial=url.searchParams.get('SN');
+   if(!serialPattern.test(serial||''))return send(400,{error:'Invalid device serial'});
+   const receiver=receivers.get(serial);
+   if(!receiver?.capabilityInspection)return send(404,{error:'Configured reader not found'});
+   return send(200,{readOnly:true,...receiver.capabilityInspection()});
+  }
   if(url.pathname==='/inspect-user'){
    if(!local(req.socket.remoteAddress)||req.headers.origin)return send(403,{error:'Local terminal access only'});
    if(req.method!=='GET')return send(405,{error:'Unsupported request'});
