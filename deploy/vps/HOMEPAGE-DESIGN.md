@@ -22,3 +22,9 @@ The dashboard, login and member forms are outside this scoped design change.
 
 Deploy normally, including the standalone public asset copy so fonts are present.
 No database migration, credentials change or biometric receiver restart is needed.
+
+The nine setup steps form an ordered timeline: alternating cards on desktop,
+one column on smaller screens. A small client component updates the decorative
+progress line on scroll and reveals each card once with IntersectionObserver.
+All content is rendered on the server and stays visible without JavaScript.
+Reduced-motion mode shows the complete timeline without transitions.
