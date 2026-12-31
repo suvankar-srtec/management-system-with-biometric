@@ -1,4 +1,4 @@
-import {capabilityOptionNames,parseCapabilityOptions} from '../lib/device-capabilities.mjs';
+import {capabilityOptionNames,parseCapabilityOptions,mergeDeviceCapabilities} from '../lib/device-capabilities.mjs';
 import {biometricUploadEvidence} from './biometric-upload-evidence.mjs';
 import {biometricUploadInbox} from './biometric-upload-inbox.mjs';
 import {startTemplateWorker} from './biometric-template-worker.mjs';
@@ -91,7 +91,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    if(['options','OPTIONS'].includes(table)){
     let bytes=0;const chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>65536)return send(413,'Options too large');chunks.push(chunk);}
     const report=parseCapabilityOptions(Buffer.concat(chunks).toString('utf8'));
-    if(report){capabilities=report;db.prepare('INSERT INTO device_capabilities(serial,report) VALUES(?,?) ON CONFLICT(serial) DO UPDATE SET report=excluded.report').run(serial,JSON.stringify(report));void cloud.sync();}
+    if(report){capabilities=mergeDeviceCapabilities(capabilities,report);db.prepare('INSERT INTO device_capabilities(serial,report) VALUES(?,?) ON CONFLICT(serial) DO UPDATE SET report=excluded.report').run(serial,JSON.stringify(capabilities));void cloud.sync();}
     return send(200,'OK');
    }
    if(table==='OPERLOG'||(probe?.expectsUserInfo()||admsTransport?.observing())&&['USERINFO','USER','FINGERTMP','FP'].includes(table)){

@@ -12,3 +12,7 @@ test('delayed collection, offline reader and incomplete cloud setup have explici
  assert.match(enrollmentProgress({...delayed,receiver_ready:false},now).issue,/Cloud setup/);
 });
 test('missing metadata does not invent a device failure or verification',()=>{assert.deepEqual(enrollmentProgress({},now),{status:'waiting'});assert.equal(enrollmentProgress({remote_id:1},now).issue,undefined);});
+test('delayed face registration never reports a fingerprint verification',()=>{
+ const result=enrollmentProgress({...ticket,enrollment_method:'face',command_created_at:new Date(now-16000).toISOString()},now);
+ assert.match(result.issue,/no face capture has been verified/);assert.doesNotMatch(result.issue,/fingerprint/);
+});

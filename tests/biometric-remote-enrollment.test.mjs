@@ -33,3 +33,13 @@ test('only a dispatched, timely device success verifies the bound ticket',async(
 test('website User IDs are preserved exactly in enrollment commands',()=>{
  const db=new DatabaseSync(':memory:');try{const store=remoteEnrollmentStore(db,'TEST'),websiteJob={...job,pin:'ME-DIDE-02'};store.receive([websiteJob]);assert.equal(store.dispatch(websiteJob),'C:1000000000:ENROLL_FP PIN=ME-DIDE-02\tFID=1\tRETRY=1\tOVERWRITE=2\n');for(const pin of ['MA-DIDE-01','EM-DIDE-01','TR-DIDE-01'])assert.equal(validateRemoteJob({...job,pin}).pin,pin);for(const pin of ['AD-DIDE-01','ME-DIDE-02\tFID=9','ME-DIDE-02\nDELETE'])assert.throws(()=>validateRemoteJob({...job,pin}));}finally{db.close();}
 });
+
+test('face support is rechecked for queued, pending, dispatched and verified requests',async()=>{
+ const queries=[];
+ const sql=async(parts)=>{queries.push(parts.join('?'));return [];};
+ await claimRemoteEnrollment(sql,{id:7},job.id);
+ await remoteEnrollmentPending(sql,{id:7},job.id);
+ await syncRemoteEnrollments(sql,{id:7},[{id:job.id,returnCode:0,faceCaptured:true}]);
+ assert.equal(queries.length,4);
+ for(const query of queries){assert.match(query,/j.enrollment_method<>'face' OR COALESCE\(to_jsonb\(d\)->'capabilities'->'methods'->>'face','false'\)='true'/);assert.match(query,/member_expiry_guard/);}
+});

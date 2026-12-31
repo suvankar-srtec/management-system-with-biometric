@@ -23,9 +23,12 @@ test('receiver requests and persists whitelisted capability metadata across rest
   assert.match(await(await fetch(base+'/iclock/cdata?SN=CAPTEST')).text(),/PushOptions=.*FaceFunOn/);
   const response=await fetch(base+'/iclock/cdata?SN=CAPTEST&table=options',{method:'POST',body:'DeviceName=Reported Model\nFirmVer=Reported Firmware\nFaceFunOn=1\nFingerFunOn=1\nPasswd=discard\nTMP=discard'});
   assert.equal(response.status,200);assert.equal(server.deviceCapabilities().methods.face,true);assert.equal(JSON.stringify(server.deviceCapabilities()).includes('discard'),false);
+  await fetch(base+'/iclock/cdata?SN=CAPTEST&table=options',{method:'POST',body:'IPAddress=192.168.1.50'});
+  assert.equal(server.deviceCapabilities().methods.face,true);
   assert.equal(await(await fetch(base+'/iclock/getrequest?SN=CAPTEST')).text(),'OK');
   await new Promise(resolve=>server.close(resolve));server=createReceiver({serial:'CAPTEST',databasePath,allowDeviceCommands:false});
   assert.equal(server.deviceCapabilities().model,'Reported Model');assert.equal(server.deviceCapabilities().firmware,'Reported Firmware');
+  assert.equal(server.deviceCapabilities().methods.face,true);assert.equal(server.deviceCapabilities().deviceIp,'192.168.1.50');
  }finally{if(server.listening)await new Promise(resolve=>server.close(resolve));else server.emit('close');rmSync(directory,{recursive:true,force:true});}
 });
 
@@ -100,5 +103,36 @@ test('receiver obtains live approval, sends enrollment once and accepts only ENR
  await fetch(base+'/iclock/devicecmd?SN=TEST',{method:'POST',body:'ID=1000000000&Return=0&CMD=DATA'});assert.equal(completed,false);
  await fetch(base+'/iclock/devicecmd?SN=TEST',{method:'POST',body:'ID=1000000000&Return=0&CMD=ENROLL_FP'});
  for(let i=0;i<30&&!completed;i++)await new Promise(resolve=>setTimeout(resolve,25));assert.equal(completed,true);
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});
+
+test('face camera trigger reaches the reader and requires fresh face evidence before completion',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-face-')),configPath=join(directory,'config.json');
+ writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'FACE-TEST',token:'a'.repeat(64)}));
+ const job={id:1000000021,pin:'ME-TEST-21',method:'face',expiresAt:new Date(Date.now()+60000).toISOString()};
+ let claimed=false,completed=false;
+ const server=createReceiver({serial:'FACE-TEST',databasePath:join(directory,'attendance.sqlite'),configPath,cloudInterval:20,cloudFetcher:async(url,options)=>{
+  const body=JSON.parse(options.body);
+  if(body.enrollmentClaim){assert.equal(body.enrollmentClaim,job.id);assert.equal(claimed,false);claimed=true;return Response.json({enrollmentCommand:job});}
+  if(body.enrollmentResults?.some(row=>row.id===job.id&&row.returnCode===0&&row.faceCaptured===true))completed=true;
+  return Response.json({stored:body.events.length,enrollmentCommands:claimed?[]:[job],enrollmentResultsAccepted:true});
+ }});
+ try{
+  server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+  let command='';const until=Date.now()+3000;
+  while(Date.now()<until){command=await(await fetch(base+'/iclock/getrequest?SN=FACE-TEST')).text();if(command.includes('ENROLL_BIO'))break;await new Promise(resolve=>setTimeout(resolve,25));}
+  assert.match(command,/DATA UPDATE USERINFO PIN=ME-TEST-21/);
+  assert.match(command,/ENROLL_BIO type=9\tno=0\tpin=ME-TEST-21/);
+  assert.equal(await(await fetch(base+'/iclock/getrequest?SN=FACE-TEST')).text(),'OK');
+  await fetch(base+'/iclock/devicecmd?SN=FACE-TEST',{method:'POST',body:'ID=1900000021&Return=0&CMD=DATA'});
+  await fetch(base+'/iclock/devicecmd?SN=FACE-TEST',{method:'POST',body:'ID=1000000021&Return=0&CMD=ENROLL_BIO'});
+  assert.equal(completed,false);
+  const upload=body=>fetch(base+'/iclock/cdata?SN=FACE-TEST&table=BIODATA',{method:'POST',body});
+  const tmp=Buffer.from('synthetic-test-credential').toString('base64');
+  assert.equal((await upload(`BIODATA Pin=ME-TEST-21\tType=1\tValid=1\tTmp=${tmp}\n`)).status,200);
+  assert.equal(completed,false);
+  assert.equal((await upload(`BIODATA Pin=ME-TEST-21\tType=9\tValid=1\tTmp=${tmp}\n`)).status,200);
+  for(let i=0;i<40&&!completed;i++)await new Promise(resolve=>setTimeout(resolve,25));
+  assert.equal(completed,true);
  }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
 });

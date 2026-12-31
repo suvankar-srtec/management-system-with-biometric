@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseCapabilityOptions,normalizeDeviceCapabilities} from '../lib/device-capabilities.mjs';
+import {parseCapabilityOptions,normalizeDeviceCapabilities,mergeDeviceCapabilities} from '../lib/device-capabilities.mjs';
 test('device-reported local IP is validated separately from receiver connection addresses',()=>{
  for(const ip of ['192.168.1.50','2001:db8::1'])assert.equal(parseCapabilityOptions('IPAddress='+ip).deviceIp,ip);
  assert.equal(parseCapabilityOptions('IPAddress=not-an-ip').deviceIp,undefined);
@@ -24,4 +24,12 @@ test('only whitelisted metadata is retained; credential payloads and user data a
 test('receiver reports are normalized rather than persisted as arbitrary JSON',()=>{
  const source=parseCapabilityOptions('FirmVer=test');assert.deepEqual(normalizeDeviceCapabilities({...source,token:'discard'}),source);
  assert.throws(()=>normalizeDeviceCapabilities({...source,model:'bad\nvalue'}));assert.throws(()=>normalizeDeviceCapabilities({...source,methods:{...source.methods,face:'true'}}));
+});
+test('partial capability reports keep known support and explicit false overrides true',()=>{
+ const capable=parseCapabilityOptions('FaceFunOn=1\nFingerFunOn=0\nDeviceName=Face reader');
+ const partial=mergeDeviceCapabilities(capable,parseCapabilityOptions('IPAddress=192.168.1.50'));
+ assert.deepEqual(partial.methods,capable.methods);assert.equal(partial.model,'Face reader');assert.equal(partial.deviceIp,'192.168.1.50');
+ const unsupported=mergeDeviceCapabilities(partial,parseCapabilityOptions('FaceFunOn=0\nFingerFunOn=1'));
+ assert.equal(unsupported.methods.face,false);assert.equal(unsupported.methods.fingerprint,true);
+ assert.equal(mergeDeviceCapabilities(null,parseCapabilityOptions('FirmVer=firmware only')).methods.face,null);
 });

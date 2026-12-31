@@ -66,3 +66,13 @@ test('saved fingerprint discovery checks the member company and branch without r
 test('existing-member enrollment cannot be requested for staff or a nonnumeric member ID',async()=>{
  for(const body of [{kind:'staff',memberId:42},{kind:'member',memberId:'42'}])assert.equal((await biometricEnrollmentApi(request({action:'remote',deviceId:4,token:'a'.repeat(64),...body}),{id:8,role:'admin'},()=>{throw Error('Unexpected query');})).status,400);
 });
+
+test('an in-flight Face request stops if the reader reports unsupported or unknown capability',async()=>{
+ for(const face_support of ['false',null]){
+  let calls=0;
+  const sql=async()=>++calls===1?[]:[{verified_at:null,expires_at:new Date(Date.now()+60000),enabled:true,remote_id:1000000000,enrollment_method:'face',face_support,command_expires_at:new Date(Date.now()+60000)}];
+  const response=await biometricEnrollmentApi(request({action:'status',token:'c'.repeat(64)}),{id:8,role:'admin'},sql);
+  assert.equal(response.status,409);
+  assert.equal((await response.json()).code,face_support==='false'?'FACE_UNSUPPORTED':'FACE_CAPABILITIES_UNKNOWN');
+ }
+});
