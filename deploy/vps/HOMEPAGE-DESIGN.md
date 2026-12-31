@@ -1,0 +1,24 @@
+# Public homepage design
+
+The homepage uses four font roles, scoped to PublicHomepage.module.css:
+
+- Montserrat: page headings and branding.
+- Noto Sans: body copy.
+- Arial: controls, captions and small labels.
+- Oswald: process numbers.
+
+Montserrat, Noto Sans and Oswald are served locally from public/fonts/enacsys,
+with their license files. No third-party font service is contacted. Generic
+sans-serif fallbacks remain available while fonts load.
+
+Page layout uses an 8 px scale: 8, 16, 24, 32, 40, 48, 64, 80 and 96 px.
+Desktop feature cards use 32 px padding and 24 px gaps; mobile cards use 24 px
+padding. Small dashboard and phone illustrations keep proportional internal
+geometry. Their miniature spacing is not the page layout grid.
+
+Headings have a consistent hierarchy: a larger hero, section headings, then card
+titles. Body text and labels use their own sizes and line heights for readability.
+The dashboard, login and member forms are outside this scoped design change.
+
+Deploy normally, including the standalone public asset copy so fonts are present.
+No database migration, credentials change or biometric receiver restart is needed.
