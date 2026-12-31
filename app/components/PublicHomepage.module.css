@@ -360,3 +360,9 @@
 @media(min-width:851px){.timelineList>li+li{margin-top:-64px}}
 @media(max-width:720px){.hero h1{font-size:clamp(34px,8.8vw,48px);letter-spacing:-1.4px}.features{padding-top:var(--space-6)}}
 @media(max-width:359px){.hero h1{font-size:32px;letter-spacing:-1.2px}}
+/* End the spine at the final point, rather than the bottom of its card. */
+.timelineTrack{top:var(--timeline-start,32px);bottom:auto;height:var(--timeline-length,calc(100% - 64px))}
+.timelineList>li:last-child:after{content:"";position:absolute;left:50%;top:32px;bottom:0;width:8px;background:#f8f7fc;transform:translateX(-50%);z-index:1;pointer-events:none}
+@media(max-width:850px){.timelineList>li:last-child:after{left:32px}}
+@media(max-width:600px){.timelineList>li:last-child:after{left:24px;top:24px}}
+@media(max-width:359px){.timelineList>li:last-child:after{left:20px;top:20px}}
