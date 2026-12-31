@@ -28,3 +28,10 @@ one column on smaller screens. A small client component updates the decorative
 progress line on scroll and reveals each card once with IntersectionObserver.
 All content is rendered on the server and stays visible without JavaScript.
 Reduced-motion mode shows the complete timeline without transitions.
+
+Homepage copy is intentionally concise: each feature and timeline step has one
+short description, without repeated setup checklists. The hero names membership
+and attendance management software; the marketing tagline stays above it. Page
+metadata provides the product-focused title, description, canonical URL and
+matching social previews. Keywords are used in relevant headings and copy, not
+as a repeated list. No search-volume or ranking claims are made.

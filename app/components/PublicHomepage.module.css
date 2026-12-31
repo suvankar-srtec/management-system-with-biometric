@@ -348,3 +348,15 @@
  .timelineTrack>span{transform:none;background:#c6b0df;will-change:auto}
  .timelineCard,.timelineMarker{transition:none!important;transform:none!important;opacity:1!important}
 }
+/* Concise product copy and shorter workflow cards. */
+.hero h1{font-size:clamp(40px,4.5vw,64px);line-height:1.2;max-width:1040px;margin-left:auto;margin-right:auto}
+.hero h1 br{display:block}
+.heroCopy{max-width:1040px}
+.heroCopy>p{max-width:760px}
+.features{padding-top:var(--space-8)}
+.timelineList{gap:var(--space-4)}
+.timelineCard h3{font-size:22px}
+.mobileCopy>a{margin-top:var(--space-3)}
+@media(min-width:851px){.timelineList>li+li{margin-top:-64px}}
+@media(max-width:720px){.hero h1{font-size:clamp(34px,8.8vw,48px);letter-spacing:-1.4px}.features{padding-top:var(--space-6)}}
+@media(max-width:359px){.hero h1{font-size:32px;letter-spacing:-1.2px}}
