@@ -35,3 +35,8 @@ and attendance management software; the marketing tagline stays above it. Page
 metadata provides the product-focused title, description, canonical URL and
 matching social previews. Keywords are used in relevant headings and copy, not
 as a repeated list. No search-volume or ranking claims are made.
+
+All homepage surfaces use a light blue, mint and neutral palette, including the
+team panel, contact form, product illustrations and footer. Dark ink is reserved
+for readable text. Footer rows use matching decorative SVG icons with the text
+remaining the accessible label. The Back to top link has been removed.
