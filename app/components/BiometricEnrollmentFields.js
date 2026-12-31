@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {requestApi} from '../../lib/api-client.mjs';
-import {readerEnrollmentMethods} from '../../lib/biometric-enrollment-methods.mjs';
+import {readerEnrollmentMethods,selectedEnrollmentMethod} from '../../lib/biometric-enrollment-methods.mjs';
 import styles from './BiometricEnrollmentFields.module.css';
 const cancel=token=>fetch('/api/biometric-enrollment',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',token}),keepalive:true}).catch(()=>{});
 export default function BiometricEnrollmentFields({kind,locationId,locationName,onStateChange,disabled=false,active=true,accountPrefix,memberId,autoSaveState}){
@@ -17,9 +17,9 @@ export default function BiometricEnrollmentFields({kind,locationId,locationName,
  useEffect(()=>{onStateChange?.({required:devices.length>0,verified:status==='verified'||status==='linked',loading:loading||requesting||status==='restoring',error:!!error,userId});},[devices.length,status,loading,requesting,error,userId,onStateChange]);
  const selected=devices.find(device=>String(device.id)===deviceId),methods=readerEnrollmentMethods(selected),remote=methods.remote;
  const faceAvailable=methods.face;
- const enrollmentMethod=faceAvailable?method:methods.fingerprint?'fingerprint':'',face=enrollmentMethod==='face';
+ const enrollmentMethod=selectedEnrollmentMethod(methods,method),face=enrollmentMethod==='face';
  const methodLabel=face?'Face':'Fingerprint';
- const selectionPrompt=faceAvailable?(methods.fingerprint?'Choose Face or Fingerprint':'Choose Face'):'No enrollment method is available for this reader.';
+ const selectionPrompt=faceAvailable?(methods.fingerprint?'Choose Face or Fingerprint':'Choose Face'):methods.fingerprint?'Choose Fingerprint to start registration':'No enrollment method is available for this reader.';
  const startReady=active||!!token;
  const prefix=accountPrefix||(kind==='member'?'ME':'EM');
  function chooseDevice(value){

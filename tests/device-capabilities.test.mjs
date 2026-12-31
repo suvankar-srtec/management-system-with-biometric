@@ -33,3 +33,19 @@ test('partial capability reports keep known support and explicit false overrides
  assert.equal(unsupported.methods.face,false);assert.equal(unsupported.methods.fingerprint,true);
  assert.equal(mergeDeviceCapabilities(null,parseCapabilityOptions('FirmVer=firmware only')).methods.face,null);
 });
+
+test('comma-separated PUSH options retain each capability independently',()=>{
+ const result=parseCapabilityOptions('FingerFunOn=1,FaceFunOn=1,FaceVersion=3.5,FirmVer=test');
+ assert.equal(result.methods.face,true);assert.equal(result.methods.fingerprint,true);assert.equal(result.faceVersion,'3.5');
+ assert.equal(parseCapabilityOptions('FingerFunOn=1,FaceFunOn=0').methods.face,false);
+});
+
+test('heartbeat INFO uses explicit function flags rather than counts or firmware',async()=>{
+ const {parseCapabilityInfo}=await import('../lib/device-capabilities.mjs');
+ const result=parseCapabilityInfo('Firmware test,0,0,0,192.168.1.20,10,3.5,15,0,111');
+ assert.equal(result.methods.face,true);assert.equal(result.methods.fingerprint,true);assert.equal(result.faceVersion,'3.5');assert.equal(result.deviceIp,'192.168.1.20');
+ assert.equal(parseCapabilityInfo('Firmware test,3,2,10,192.168.1.20,10,3.5,15,7,101').methods.face,false);
+ assert.equal(parseCapabilityInfo('Firmware test,3,2,10,192.168.1.20,10,3.5,15,7,unknown').methods.face,null);
+ assert.equal(parseCapabilityInfo('short,report'),null);assert.equal(parseCapabilityInfo(null),null);
+ assert.equal(parseCapabilityInfo('x'.repeat(2049)),null);
+});

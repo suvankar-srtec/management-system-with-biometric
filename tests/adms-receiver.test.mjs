@@ -136,3 +136,17 @@ test('face camera trigger reaches the reader and requires fresh face evidence be
   assert.equal(completed,true);
  }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
 });
+
+test('heartbeat capability flags enable only the reporting reader without creating enrollment',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-info-')),server=createReceiver({serial:'INFOTEST',databasePath:join(directory,'attendance.sqlite'),allowDeviceCommands:false});
+ try{
+  server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+  const info='Firmware test,0,0,0,192.168.1.20,10,3.5,15,0,111';
+  assert.equal(await(await fetch(base+'/iclock/getrequest?'+new URLSearchParams({SN:'INFOTEST',INFO:info}))).text(),'OK');
+  assert.equal(server.deviceCapabilities().methods.face,true);assert.equal(server.deviceCapabilities().faceVersion,'3.5');
+  assert.equal(server.receiverStatus().punches,0);
+  await fetch(base+'/iclock/getrequest?SN=INFOTEST');assert.equal(server.deviceCapabilities().methods.face,true);
+  await fetch(base+'/iclock/cdata?SN=INFOTEST&table=options',{method:'POST',body:'FaceFunOn=0,FingerFunOn=1'});
+  assert.equal(server.deviceCapabilities().methods.face,false);
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});

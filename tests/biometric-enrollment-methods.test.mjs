@@ -26,3 +26,14 @@ test('fingerprint-only expiry restoration cannot be bypassed by choosing Face', 
   assert.equal(result.face, false);
   assert.equal(result.fingerprint, true);
 });
+
+test('remote enrollment never defaults to fingerprint before a method is chosen',async()=>{
+ const {selectedEnrollmentMethod}=await import('../lib/biometric-enrollment-methods.mjs');
+ for(const face of [true,false,null]){
+  const methods=readerEnrollmentMethods({remote_enrollment_enabled:true,capabilities:{methods:{face,fingerprint:true}}});
+  assert.equal(selectedEnrollmentMethod(methods,''),'');
+  assert.equal(selectedEnrollmentMethod(methods,'fingerprint'),'fingerprint');
+  assert.equal(selectedEnrollmentMethod(methods,'face'),face===true?'face':'');
+ }
+ assert.equal(selectedEnrollmentMethod(readerEnrollmentMethods({remote_enrollment_enabled:false}),''),'fingerprint');
+});

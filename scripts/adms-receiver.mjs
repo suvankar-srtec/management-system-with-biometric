@@ -1,4 +1,4 @@
-import {capabilityOptionNames,parseCapabilityOptions,mergeDeviceCapabilities} from '../lib/device-capabilities.mjs';
+import {capabilityOptionNames,parseCapabilityOptions,parseCapabilityInfo,mergeDeviceCapabilities} from '../lib/device-capabilities.mjs';
 import {biometricUploadEvidence} from './biometric-upload-evidence.mjs';
 import {biometricUploadInbox} from './biometric-upload-inbox.mjs';
 import {startTemplateWorker} from './biometric-template-worker.mjs';
@@ -27,6 +27,14 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  let capabilities=null;try{const saved=db.prepare('SELECT report FROM device_capabilities WHERE serial=?').get(serial);if(saved)capabilities=JSON.parse(saved.report);}catch{}
  let lastContact=null,lastCommandPoll=null,lastUploadTable=null;
  const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval,deviceContact:()=>lastContact,deviceCapabilities:()=>capabilities});
+ const saveCapabilities=report=>{
+  if(!report)return;
+  const merged=mergeDeviceCapabilities(capabilities,report);
+  if(JSON.stringify(merged)===JSON.stringify(capabilities))return;
+  capabilities=merged;
+  db.prepare('INSERT INTO device_capabilities(serial,report) VALUES(?,?) ON CONFLICT(serial) DO UPDATE SET report=excluded.report').run(serial,JSON.stringify(capabilities));
+  void cloud.sync();
+ };
  const lifecycle=startTemplateWorker({serial,configPath,fetcher:cloudFetcher,interval:admsTransport?5000:cloudInterval,...(admsTransport?{sdk:input=>admsTransport.invoke(input),cancelSdk:()=>admsTransport.cancel(),drain:true}:{})});
  const probe=probePath?enrollmentProbe(probePath,serial):null;
  const server=http.createServer(async(req,res)=>{
@@ -56,7 +64,10 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    if(url.searchParams.get('SN')!==serial)return send(403,'Unknown device');
    lastContact=new Date().toISOString();
    const table=url.searchParams.get('table')||'';
-   if(req.method==='GET'&&endpoint==='/iclock/getrequest')lastCommandPoll=lastContact;
+   if(req.method==='GET'&&endpoint==='/iclock/getrequest'){
+    lastCommandPoll=lastContact;
+    saveCapabilities(parseCapabilityInfo(url.searchParams.get('INFO')));
+   }
    if(req.method==='POST'&&endpoint==='/iclock/cdata')lastUploadTable=/^[A-Za-z0-9_]{0,24}$/.test(table)?table:'unknown';
    console.info('ADMS device contact',req.method,endpoint,{serial,table:/^[A-Za-z0-9_]{0,24}$/.test(table)?table:'unknown'});
    if(req.method==='GET'&&endpoint==='/iclock/cdata'){
@@ -91,7 +102,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    if(['options','OPTIONS'].includes(table)){
     let bytes=0;const chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>65536)return send(413,'Options too large');chunks.push(chunk);}
     const report=parseCapabilityOptions(Buffer.concat(chunks).toString('utf8'));
-    if(report){capabilities=mergeDeviceCapabilities(capabilities,report);db.prepare('INSERT INTO device_capabilities(serial,report) VALUES(?,?) ON CONFLICT(serial) DO UPDATE SET report=excluded.report').run(serial,JSON.stringify(capabilities));void cloud.sync();}
+    saveCapabilities(report);
     return send(200,'OK');
    }
    if(table==='OPERLOG'||(probe?.expectsUserInfo()||admsTransport?.observing())&&['USERINFO','USER','FINGERTMP','FP'].includes(table)){
