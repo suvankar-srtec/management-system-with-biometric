@@ -43,15 +43,15 @@ test('closing a form releases only its own unused enrollment',async()=>{
 
 test('remote enrollment start is scoped and does not accept a client-selected device User ID',async()=>{
  const sql=async(strings,...values)=>{assert.match(strings.join('?'),/start_account_biometric_enrollment/);assert.deepEqual(values.slice(1),[4,8,2,'staff',3,'EM']);return [{started:{pin:'EM-TEST-01'}}];};
- assert.equal((await biometricEnrollmentApi(request({action:'remote',deviceId:4,kind:'staff',token:'b'.repeat(64),pin:'D101'}),{id:2,role:'manager',created_by:8,location_id:3},sql)).status,200);
+ assert.equal((await biometricEnrollmentApi(request({action:'remote',method:'fingerprint',deviceId:4,kind:'staff',token:'b'.repeat(64),pin:'D101'}),{id:2,role:'manager',created_by:8,location_id:3},sql)).status,200);
 });
 test('remote cancellation and failure cannot turn the verification tick green',async()=>{
  for(const return_code of [6,5,4,-1002]){let calls=0;const sql=async()=>++calls===1?[]:[{verified_at:null,expires_at:new Date(Date.now()+60000),enabled:true,remote_id:1000000000,command_expires_at:new Date(Date.now()+60000),return_code}];assert.equal((await biometricEnrollmentApi(request({action:'status',token:'c'.repeat(64)}),{id:8,role:'admin'},sql)).status,409);}
 });
 
 test('remote enrollment reserves the correct website ID prefix for each account type',async()=>{
- for(const [kind,prefix] of [['member','ME'],['staff','MA'],['staff','EM']]){const sql=async(strings,...values)=>{assert.match(strings.join('?'),/start_account_biometric_enrollment/);assert.equal(values.at(-1),prefix);return [{started:{pin:prefix+'-TEST-01'}}];};const response=await biometricEnrollmentApi(request({action:'remote',deviceId:4,kind,accountPrefix:prefix,token:'b'.repeat(64)}),{id:8,role:'admin'},sql);assert.equal((await response.json()).userId,prefix+'-TEST-01');}
- for(const [kind,prefix] of [['member','MA'],['staff','ME'],['staff','AD']])assert.equal((await biometricEnrollmentApi(request({action:'remote',deviceId:4,kind,accountPrefix:prefix,token:'b'.repeat(64)}),{id:8,role:'admin'},()=>{throw Error('Must not query');})).status,400);
+ for(const [kind,prefix] of [['member','ME'],['staff','MA'],['staff','EM']]){const sql=async(strings,...values)=>{assert.match(strings.join('?'),/start_account_biometric_enrollment/);assert.equal(values.at(-1),prefix);return [{started:{pin:prefix+'-TEST-01'}}];};const response=await biometricEnrollmentApi(request({action:'remote',method:'fingerprint',deviceId:4,kind,accountPrefix:prefix,token:'b'.repeat(64)}),{id:8,role:'admin'},sql);assert.equal((await response.json()).userId,prefix+'-TEST-01');}
+ for(const [kind,prefix] of [['member','MA'],['staff','ME'],['staff','AD']])assert.equal((await biometricEnrollmentApi(request({action:'remote',method:'fingerprint',deviceId:4,kind,accountPrefix:prefix,token:'b'.repeat(64)}),{id:8,role:'admin'},()=>{throw Error('Must not query');})).status,400);
 });
 
 test('old scan-only clients are directed to refresh for enrollment-capable devices',async()=>{const response=await biometricEnrollmentApi(request({action:'automatic',deviceId:4,kind:'member',token:'a'.repeat(64)}),{id:8,role:'admin'},async()=>[{started:false,remote_required:true}]);assert.equal(response.status,409);assert.match((await response.json()).error,/Refresh the page/);});
@@ -64,7 +64,7 @@ test('saved fingerprint discovery checks the member company and branch without r
 });
 
 test('existing-member enrollment cannot be requested for staff or a nonnumeric member ID',async()=>{
- for(const body of [{kind:'staff',memberId:42},{kind:'member',memberId:'42'}])assert.equal((await biometricEnrollmentApi(request({action:'remote',deviceId:4,token:'a'.repeat(64),...body}),{id:8,role:'admin'},()=>{throw Error('Unexpected query');})).status,400);
+ for(const body of [{kind:'staff',memberId:42},{kind:'member',memberId:'42'}])assert.equal((await biometricEnrollmentApi(request({action:'remote',method:'fingerprint',deviceId:4,token:'a'.repeat(64),...body}),{id:8,role:'admin'},()=>{throw Error('Unexpected query');})).status,400);
 });
 
 test('an in-flight Face request stops if the reader reports unsupported or unknown capability',async()=>{
@@ -75,4 +75,20 @@ test('an in-flight Face request stops if the reader reports unsupported or unkno
   assert.equal(response.status,409);
   assert.equal((await response.json()).code,face_support==='false'?'FACE_UNSUPPORTED':'FACE_CAPABILITIES_UNKNOWN');
  }
+});
+
+test('remote enrollment rejects missing method before allocating any fingerprint job',async()=>{
+ const response=await biometricEnrollmentApi(request({action:'remote',deviceId:4,kind:'member',token:'b'.repeat(64)}),{id:8,role:'admin'},()=>{throw Error('Must not allocate');});
+ assert.equal(response.status,400);assert.equal((await response.json()).code,'ENROLLMENT_METHOD_REQUIRED');
+});
+
+test('existing member Face response confirms Face and queues no implicit fingerprint job',async()=>{
+ const sql=(parts,...values)=>({query:parts.join('?'),values});
+ sql.transaction=async queries=>{
+  assert.match(queries[1].query,/INSERT INTO biometric_remote_jobs\(token_hash,device_id,pin,enrollment_method\)/);
+  assert.ok(queries[1].values.includes('face'));
+  return [[],[{pin:'ME-TEST-42'}]];
+ };
+ const response=await biometricEnrollmentApi(request({action:'remote',method:'face',deviceId:4,kind:'member',memberId:42,token:'b'.repeat(64)}),{id:8,role:'admin'},sql);
+ assert.equal(response.status,200);assert.equal((await response.json()).method,'face');
 });
