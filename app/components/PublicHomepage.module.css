@@ -472,3 +472,23 @@
 .page .contactEyebrow{color:#466c76}
 .page .footerColumns .footerItem,.page .siteFooter p{color:#526e83}
 .footerBottom,.page .footerBottom p{color:#5e7383}
+/* Homepage motion progressively enhances content that remains visible without JS. */
+.page [data-home-reveal]{transition:opacity .65s ease,translate .65s cubic-bezier(.2,.7,.2,1)}
+.page [data-reveal-state=waiting]{opacity:0;translate:0 24px}
+.page [data-reveal-state=visible]{opacity:1;translate:0 0}
+.featureGrid article:nth-child(3n+2){transition-delay:80ms}.featureGrid article:nth-child(3n){transition-delay:160ms}
+.featureGrid article{transition:opacity .65s ease,translate .65s cubic-bezier(.2,.7,.2,1),box-shadow .25s ease,border-color .25s ease}
+.featureGrid article:hover{box-shadow:0 16px 40px #40677c12;border-color:#b5d3df}
+.featureGrid article>span{transition:scale .25s ease}.featureGrid article:hover>span{scale:1.08}
+.heroCopy{animation:homeEntrance .8s both}.visual{animation:homeEntrance 1s .15s both}
+.hero .bars>div>span{transform-origin:bottom;animation:homeChart 1.2s .4s both}
+.hero .bars>div:nth-child(2)>span{animation-delay:.46s}.hero .bars>div:nth-child(3)>span{animation-delay:.52s}.hero .bars>div:nth-child(4)>span{animation-delay:.58s}.hero .bars>div:nth-child(5)>span{animation-delay:.64s}.hero .bars>div:nth-child(6)>span{animation-delay:.7s}.hero .bars>div:nth-child(7)>span{animation-delay:.76s}
+.floatCard{animation:homeEntrance 1s .7s both}
+.phones[data-reveal-state=visible] .phoneFront{animation:homePhone 1.2s .15s both}
+.actions a,.page .login{transition:translate .2s ease,box-shadow .2s ease,background .2s ease}
+.actions a:hover,.page .login:hover{translate:0 -3px}
+@keyframes homeEntrance{from{opacity:0;translate:0 20px}to{opacity:1;translate:0 0}}
+@keyframes homeChart{from{transform:scaleY(.05)}to{transform:scaleY(1)}}
+@keyframes homePhone{from{translate:0 24px}to{translate:0 0}}
+@media(max-width:600px){.featureGrid article:nth-child(n){transition-delay:0s}}
+@media(prefers-reduced-motion:reduce){.page [data-home-reveal],.featureGrid article,.featureGrid article>span,.actions a,.page .login{transition:none}.page [data-reveal-state=waiting]{opacity:1;translate:none}.heroCopy,.visual,.floatCard,.hero .bars>div>span,.phones[data-reveal-state=visible] .phoneFront{animation:none}.actions a:hover,.page .login:hover{translate:none}}
