@@ -6,13 +6,13 @@ function Phone({dashboard = false}) {
     <div className={styles.phoneNotch}/>
     <div className={styles.phoneScreen}>
       <div className={styles.phoneStatus}><span>9:41</span><span aria-hidden="true">••• ▰</span></div>
-      <div className={styles.phoneHeader}><span>enacsys.</span><span aria-hidden="true">☰</span></div>
+      <div className={styles.phoneHeader} data-phone-header><span>enacsys.</span><span aria-hidden="true">☰</span></div>
       <div className={styles.phoneContent}>
         <span className={styles.phoneEyebrow}>WORKSPACE PREVIEW</span>
         <strong className={styles.phoneTitle}>{dashboard ? 'Your day, at a glance.' : 'People come first.'}</strong>
         {dashboard ? <>
-          <div className={styles.phoneTiles}><div><span>Memberships</span><b>Organized</b></div><div><span>Attendance</span><b>Connected</b></div></div>
-          <div className={styles.phoneChart}><strong>Attendance overview</strong><div>{[40,65,48,82,60,95,72].map((height,i)=><span key={i} style={{height: height + '%'}}/>)}</div><small>Illustrative activity</small></div>
+          <div className={styles.phoneTiles} data-phone-tiles><div><span>Memberships</span><b>Organized</b></div><div><span>Attendance</span><b>Connected</b></div></div>
+          <div className={styles.phoneChart} data-phone-chart><strong>Attendance overview</strong><div>{[40,65,48,82,60,95,72].map((height,i)=><span key={i} style={{height: height + '%'}}/>)}</div><small>Illustrative activity</small></div>
           <div className={styles.phoneActivity}><span>✓</span><div><strong>One connected workflow</strong><small>From registration to renewal</small></div></div>
           <div className={styles.phoneQuick}><span>Members</span><span>Plans</span><span>Reports</span></div>
         </> : <>
@@ -28,16 +28,16 @@ function Phone({dashboard = false}) {
 }
 
 export function MobileShowcase() {
-  return <section className={styles.mobileSection} aria-labelledby="mobile-title">
+  return <section id="mobile-workspace" className={styles.mobileSection} aria-labelledby="mobile-title">
     <div className={styles.mobileInner}>
       <div className={styles.phones} data-home-reveal role="img" aria-label="Illustrative mobile workspace showing a member profile and attendance dashboard"><div aria-hidden="true"><Phone/><Phone dashboard/></div></div>
-      <div className={styles.mobileCopy} data-home-reveal><span className={styles.eyebrow}>YOUR WORKSPACE, ANYWHERE</span><h2 id="mobile-title">Big picture.<br/><span>Smaller screen.</span></h2><p>Access members, attendance and reports from your phone, tablet or desktop.</p><a href="/login" target="_blank" rel="noopener noreferrer">Open your workspace <span aria-hidden="true">&#8599;</span></a></div>
+      <div className={styles.mobileCopy} data-home-reveal><span className={styles.eyebrow} data-eyebrow>YOUR WORKSPACE, ANYWHERE</span><h2 id="mobile-title">Big picture.<br/><span>Smaller screen.</span></h2><p>Access members, attendance and reports from your phone, tablet or desktop.</p><a href="/login" target="_blank" rel="noopener noreferrer">Open your workspace <span aria-hidden="true">&#8599;</span></a></div>
     </div>
   </section>;
 }
 
 export function ContactSection() {
-  return <section id="contact" className={styles.contactSection} data-home-reveal aria-labelledby="contact-title"><div className={styles.contactInner}><span className={styles.contactEyebrow}>LET’S TALK</span><h2 id="contact-title">Find your fit with Enacsys.</h2><PublicContactForm/></div></section>;
+  return <section id="contact" className={styles.contactSection} data-home-reveal aria-labelledby="contact-title"><div className={styles.contactInner}><span className={styles.contactEyebrow} data-contact-eyebrow>LET’S TALK</span><h2 id="contact-title">Find your fit with Enacsys.</h2><PublicContactForm/></div></section>;
 }
 
 function FooterIcon({type}) {

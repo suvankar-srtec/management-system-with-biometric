@@ -66,7 +66,7 @@ export default function HomepageTimeline({children}) {
     };
   }, []);
   return <div ref={root} className={styles.timeline}>
-    <span className={styles.timelineTrack} aria-hidden="true"><span/></span>
+    <span className={styles.timelineTrack} data-timeline-track aria-hidden="true"><span/></span>
     {children}
   </div>;
 }
