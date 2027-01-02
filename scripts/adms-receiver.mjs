@@ -1,4 +1,5 @@
-import {capabilityOptionNames,parseCapabilityOptions,parseCapabilityInfo,mergeDeviceCapabilities} from '../lib/device-capabilities.mjs';
+import {receiverOptions} from './biometric-receiver-options.mjs';
+import {parseCapabilityOptions,parseCapabilityInfo,mergeDeviceCapabilities} from '../lib/device-capabilities.mjs';
 import {biometricUploadEvidence} from './biometric-upload-evidence.mjs';
 import {biometricUploadInbox} from './biometric-upload-inbox.mjs';
 import {startTemplateWorker} from './biometric-template-worker.mjs';
@@ -26,7 +27,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  const biometricInbox=biometricUploadInbox(db,{serial,keyPath:databasePath+'.biometric-key'});
  db.exec('CREATE TABLE IF NOT EXISTS device_capabilities(serial TEXT PRIMARY KEY,report TEXT NOT NULL)');
  let capabilities=null;try{const saved=db.prepare('SELECT report FROM device_capabilities WHERE serial=?').get(serial);if(saved)capabilities=JSON.parse(saved.report);}catch{}
- let lastContact=null,lastCommandPoll=null,lastUploadTable=null;
+ let lastContact=null,lastCommandPoll=null,lastUploadTable=null,lastHandshake=null;
  const infoProbe={id:randomInt(1800000000,1900000000),sent:false,returnCode:null};
  let operationalCommandSent=false;
  const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval,deviceContact:()=>lastContact,deviceCapabilities:()=>capabilities});
@@ -75,7 +76,8 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
    console.info('ADMS device contact',req.method,endpoint,{serial,table:/^[A-Za-z0-9_]{0,24}$/.test(table)?table:'unknown'});
    if(req.method==='GET'&&endpoint==='/iclock/cdata'){
     // No deletion commands or template requests. Never advance device stamps.
-    return send(200,`GET OPTION FROM: ${serial}\nATTLOGStamp=0\nOPERLOGStamp=0\nATTPHOTOStamp=0\nErrorDelay=60\nDelay=${Number.isInteger(devicePollDelay)&&devicePollDelay>=3&&devicePollDelay<=60?devicePollDelay:30}\nTransTimes=00:00;14:05\nTransInterval=1\nTransTables=ATTLOG\nPushOptions=${capabilityOptionNames.join(',')}\nRealtime=1\nEncrypt=0\n`);
+    lastHandshake={at:lastContact,faceDataEnabled:capabilities?.methods?.face===true,protocol:capabilities?.methods?.face===true?'2.4.1':null};
+    return send(200,receiverOptions(serial,{capabilities,devicePollDelay}));
    }
    if(req.method==='GET'&&endpoint==='/iclock/getrequest'){
     if(admsTransport?.observing())return send(200,admsTransport.next()||'OK');
@@ -85,6 +87,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
      operationalCommandSent=true;
      const enrollment=/C:(\d+):(ENROLL_BIO|ENROLL_FP)\b/.exec(command);
      if(enrollment)console.info('ADMS enrollment command sent',{serial,id:Number(enrollment[1]),command:enrollment[2],...(enrollment[2]==='ENROLL_BIO'?{biometricType:9}:{})});
+     else if(/DATA UPDATE USERINFO/.test(command))console.info('ADMS user preparation sent',{serial,commandId:Number(/^C:(\d+):/.exec(command)?.[1])});
      return send(200,command);
     }
     // One read-only firmware INFO request per receiver startup when passive
@@ -171,7 +174,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
   } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
  });
  server.deviceCapabilities=()=>capabilities;
- server.capabilityInspection=()=>({serial,lastContact,capabilities,infoRequested:infoProbe.sent,infoReturnCode:infoProbe.returnCode});
+ server.capabilityInspection=()=>({serial,lastContact,capabilities,lastHandshake,infoRequested:infoProbe.sent,infoReturnCode:infoProbe.returnCode});
  server.receiverStatus=()=>({cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),biometricInbox:biometricInbox.status(),lastContact,lastCommandPoll,lastUploadTable,commandsEnabled:allowDeviceCommands,transportBusy:!!admsTransport?.observing(),punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count});
  server.wakeRestoration=()=>{void cloud.sync();void lifecycle.sync();};
  server.cancelDeviceWork=()=>admsTransport?.cancel();

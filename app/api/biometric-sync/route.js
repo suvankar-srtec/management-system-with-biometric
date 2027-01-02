@@ -4,7 +4,7 @@ import {attendanceEnabled} from '../../../lib/organization-access.mjs';
 import {database} from '../../../lib/db';
 import {boundedJson,validatePunch} from '../../../lib/biometric-events.mjs';
 import {validateNameResults,syncDeviceNames} from '../../../lib/biometric-name-sync.mjs';
-import {validateEnrollmentResults,syncRemoteEnrollments,claimRemoteEnrollment,remoteEnrollmentPending} from '../../../lib/biometric-remote-enrollment.mjs';
+import {validateEnrollmentResults,syncRemoteEnrollments,claimRemoteEnrollment,remoteEnrollmentPending,continueFaceEnrollment} from '../../../lib/biometric-remote-enrollment.mjs';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -20,7 +20,11 @@ export async function POST(request){
   if(!device||!timingSafeEqual(Buffer.from(digest,'hex'),Buffer.from(device.token_hash,'hex')))return reply({error:'Invalid device credentials'},401);
   if(!device.allowed||!attendanceEnabled({...device,role:'admin'},'biometric'))return reply({error:'Organization access is disabled'},403);
   let body,events,commandResults,enrollmentResults;
-  try{body=await boundedJson(request);if(!Array.isArray(body.events)||body.events.length>100)throw new Error('Send at most 100 events');events=body.events.map(validatePunch);commandResults=validateNameResults(body.commandResults);enrollmentResults=validateEnrollmentResults(body.enrollmentResults);if(body.enrollmentClaim!==undefined&&(!Number.isInteger(body.enrollmentClaim)||body.enrollmentClaim<1000000000||body.enrollmentClaim>1899999999))throw Error('Invalid enrollment claim');}catch(error){return reply({error:error.message},400);}
+  try{body=await boundedJson(request);if(!Array.isArray(body.events)||body.events.length>100)throw new Error('Send at most 100 events');events=body.events.map(validatePunch);commandResults=validateNameResults(body.commandResults);enrollmentResults=validateEnrollmentResults(body.enrollmentResults);for(const id of [body.enrollmentClaim,body.enrollmentContinue])if(id!==undefined&&(!Number.isInteger(id)||id<1000000000||id>1899999999))throw Error('Invalid enrollment claim');if(body.enrollmentClaim!==undefined&&body.enrollmentContinue!==undefined)throw Error('Send one enrollment stage');}catch(error){return reply({error:error.message},400);}
+  if(body.enrollmentContinue!==undefined){
+   const enrollmentCommand=await continueFaceEnrollment(sql,device,body.enrollmentContinue);
+   return reply({enrollmentCommand,...(!enrollmentCommand?{enrollmentPending:false}:{})});
+  }
   if(body.enrollmentClaim!==undefined){
    const enrollmentCommand=await claimRemoteEnrollment(sql,device,body.enrollmentClaim);
    return reply({enrollmentCommand,...(!enrollmentCommand?{enrollmentPending:await remoteEnrollmentPending(sql,device,body.enrollmentClaim)}:{})});

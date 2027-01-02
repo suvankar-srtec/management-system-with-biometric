@@ -43,3 +43,16 @@ test('face support is rechecked for queued, pending, dispatched and verified req
  assert.equal(queries.length,4);
  for(const query of queries){assert.match(query,/j.enrollment_method<>'face' OR COALESCE\(to_jsonb\(d\)->'capabilities'->'methods'->>'face','false'\)='true'/);assert.match(query,/member_expiry_guard/);}
 });
+
+test('Face continuation rechecks the exact active claimed ticket, device and organization',async()=>{
+ const {continueFaceEnrollment}=await import('../lib/biometric-remote-enrollment.mjs');
+ for(const allowed of [true,false]){
+  const sql=async(parts,...values)=>{
+   const query=parts.join('?');assert.deepEqual(values,[job.id,7]);
+   for(const pattern of [/j.enrollment_method='face'/,/j.dispatched_at IS NOT NULL/,/j.return_code IS NULL/,/d.released_at IS NULL/,/t.used_at IS NULL/,/t.expires_at>now\(\)/,/t.admin_id=d.admin_id AND t.location_id=d.location_id/,/member_expiry_guard/,/biometric_vault_jobs/])assert.match(query,pattern);
+   return allowed?[{...job,method:'face'}]:[];
+  };
+  assert.equal((await continueFaceEnrollment(sql,{id:7},job.id))?.method,allowed?'face':undefined);
+ }
+ await assert.rejects(continueFaceEnrollment(()=>{throw Error('Must not query');},{id:7},1),/Invalid enrollment continuation/);
+});

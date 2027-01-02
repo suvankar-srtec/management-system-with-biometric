@@ -106,37 +106,42 @@ test('receiver obtains live approval, sends enrollment once and accepts only ENR
  }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
 });
 
-test('face camera trigger reaches the reader and requires fresh face evidence before completion',async()=>{
+test('Face reader handshake and acknowledged setup precede camera command and verified upload',async()=>{
  const directory=mkdtempSync(join(tmpdir(),'adms-face-')),configPath=join(directory,'config.json');
  writeFileSync(configPath,JSON.stringify({url:'https://example.com/api/biometric-sync',serial:'FACE-TEST',token:'a'.repeat(64)}));
  const job={id:1000000021,pin:'ME-TEST-21',method:'face',expiresAt:new Date(Date.now()+60000).toISOString()};
- let claimed=false,completed=false;
+ let claimed=false,completed=false,setupAcknowledged=false,continued=false;
  const server=createReceiver({serial:'FACE-TEST',databasePath:join(directory,'attendance.sqlite'),configPath,cloudInterval:20,cloudFetcher:async(url,options)=>{
   const body=JSON.parse(options.body);
   if(body.enrollmentClaim){assert.equal(body.enrollmentClaim,job.id);assert.equal(claimed,false);claimed=true;return Response.json({enrollmentCommand:job});}
+  if(body.enrollmentContinue){assert.equal(body.enrollmentContinue,job.id);assert.equal(setupAcknowledged,true);continued=true;return Response.json({enrollmentCommand:job});}
   if(body.enrollmentResults?.some(row=>row.id===job.id&&row.returnCode===0&&row.faceCaptured===true))completed=true;
   return Response.json({stored:body.events.length,enrollmentCommands:claimed?[]:[job],enrollmentResultsAccepted:true});
  }});
  try{
   server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+  await fetch(base+'/iclock/cdata?SN=FACE-TEST&table=options',{method:'POST',body:'FaceFunOn=1,FingerFunOn=1'});
+  const handshake=await(await fetch(base+'/iclock/cdata?SN=FACE-TEST&options=all&pushver=2.4.1')).text();
+  assert.match(handshake,/PushProtVer=2.4.1/);assert.match(handshake,/BioDataFun=1/);
   let command='';const until=Date.now()+3000;
-  while(Date.now()<until){command=await(await fetch(base+'/iclock/getrequest?SN=FACE-TEST')).text();if(command.includes('ENROLL_BIO'))break;await new Promise(resolve=>setTimeout(resolve,25));}
-  assert.match(command,/DATA UPDATE USERINFO PIN=ME-TEST-21/);
-  assert.match(command,/ENROLL_BIO TYPE=9\tNO=0\tPIN=ME-TEST-21/);
-  assert.equal(await(await fetch(base+'/iclock/getrequest?SN=FACE-TEST')).text(),'OK');
+  while(Date.now()<until){command=await(await fetch(base+'/iclock/getrequest?SN=FACE-TEST')).text();if(command.includes('DATA UPDATE USERINFO'))break;await new Promise(resolve=>setTimeout(resolve,25));}
+  assert.match(command,/DATA UPDATE USERINFO PIN=ME-TEST-21/);assert.doesNotMatch(command,/ENROLL_BIO|ENROLL_FP/);
+  assert.equal(await(await fetch(base+'/iclock/getrequest?SN=FACE-TEST')).text(),'OK');assert.equal(continued,false);
+  setupAcknowledged=true;
   await fetch(base+'/iclock/devicecmd?SN=FACE-TEST',{method:'POST',body:'ID=1900000021&Return=0&CMD=DATA'});
+  command=await(await fetch(base+'/iclock/getrequest?SN=FACE-TEST')).text();
+  assert.equal(continued,true);assert.match(command,/ENROLL_BIO TYPE=9\tPIN=ME-TEST-21/);assert.doesNotMatch(command,/ENROLL_FP|DATA UPDATE/);
+  assert.equal(await(await fetch(base+'/iclock/getrequest?SN=FACE-TEST')).text(),'OK');
   await fetch(base+'/iclock/devicecmd?SN=FACE-TEST',{method:'POST',body:'ID=1000000021&Return=0&CMD=ENROLL_BIO'});
   assert.equal(completed,false);
   const upload=body=>fetch(base+'/iclock/cdata?SN=FACE-TEST&table=BIODATA',{method:'POST',body});
   const tmp=Buffer.from('synthetic-test-credential').toString('base64');
-  assert.equal((await upload(`BIODATA Pin=ME-TEST-21\tType=1\tValid=1\tTmp=${tmp}\n`)).status,200);
-  assert.equal(completed,false);
+  assert.equal((await upload(`BIODATA Pin=ME-TEST-21\tType=1\tValid=1\tTmp=${tmp}\n`)).status,200);assert.equal(completed,false);
   assert.equal((await upload(`BIODATA Pin=ME-TEST-21\tType=9\tValid=1\tTmp=${tmp}\n`)).status,200);
   for(let i=0;i<40&&!completed;i++)await new Promise(resolve=>setTimeout(resolve,25));
   assert.equal(completed,true);
  }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
 });
-
 test('heartbeat capability flags enable only the reporting reader without creating enrollment',async()=>{
  const directory=mkdtempSync(join(tmpdir(),'adms-info-')),server=createReceiver({serial:'INFOTEST',databasePath:join(directory,'attendance.sqlite'),allowDeviceCommands:false});
  try{

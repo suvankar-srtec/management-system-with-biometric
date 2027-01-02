@@ -37,21 +37,21 @@ export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetc
  const healthy=()=>!stopped&&configured&&!lastError&&lastSync&&Date.now()-Date.parse(lastSync)<60000;
  async function nextEnrollmentCommand(){
   if(claimBusy||stopped)return null;
-  let candidate=enrollments.candidate();
+  let prepared=enrollments.faceCandidate(),candidate=prepared||enrollments.candidate();
   // A lost wake must not leave enrollment waiting for the 15-second batch timer.
   // Bound this fallback so an idle reader does not synchronize on every poll.
-  if((!healthy()||!latestConfig||!candidate)&&Date.now()-lastEnrollmentPoll>=5000){lastEnrollmentPoll=Date.now();await sync();candidate=enrollments.candidate();}
+  if((!healthy()||!latestConfig||!candidate)&&Date.now()-lastEnrollmentPoll>=5000){lastEnrollmentPoll=Date.now();await sync();prepared=enrollments.faceCandidate();candidate=prepared||enrollments.candidate();}
   if(!healthy()||!latestConfig||!candidate||claimBusy||stopped)return null;claimBusy=true;
   try{
-   const response=await fetcher(latestConfig.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+latestConfig.token,'X-Device-Serial':serial},body:JSON.stringify({events:[],enrollmentClaim:candidate.id})});
+   const response=await fetcher(latestConfig.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+latestConfig.token,'X-Device-Serial':serial},body:JSON.stringify({events:[],...(prepared?{enrollmentContinue:candidate.id}:{enrollmentClaim:candidate.id})})});
    if(!response.ok)return null;
    const {enrollmentCommand,enrollmentPending}=await response.json();if(stopped)return null;
    // A null approval can mean a temporary lifecycle lease, not cancellation.
    // Retain the candidate and retry. The server rechecks cancellation/expiry on
    // every claim; local expiry bounds retries and successful dispatch is one-shot.
-   if(!enrollmentCommand){if(enrollmentPending===false)enrollments.decline(candidate.id);return null;}
+   if(!enrollmentCommand){if(enrollmentPending===false){if(prepared)enrollments.cancelFace(candidate.id);else enrollments.decline(candidate.id);}return null;}
    if(enrollmentCommand.id!==candidate.id||enrollmentCommand.pin!==candidate.pin)throw Error('Mismatched enrollment approval');
-   return enrollments.dispatch(enrollmentCommand);
+   return prepared?enrollments.dispatchFace(enrollmentCommand):enrollments.dispatch(enrollmentCommand);
   }catch{return null;}finally{claimBusy=false;}
  }
  return {sync,nextEnrollmentCommand,acknowledgeEnrollmentCommand(id,code,command){return enrollments.acknowledge(id,code,command);},observeBiometricUpload(evidence){if(enrollments.observeUpload(evidence))void sync();},nextNameCommand(){return healthy()?names.next():null;},acknowledgeNameCommand(id,code){return names.acknowledge(id,code);},stop(){stopped=true;clearInterval(timer);},status(){return {configured,lastSync,lastError,pending:db.prepare('SELECT count(*) AS count FROM punches WHERE serial=? AND cloud_synced_at IS NULL').get(serial).count};}};
