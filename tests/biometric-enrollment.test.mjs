@@ -92,3 +92,11 @@ test('existing member Face response confirms Face and queues no implicit fingerp
  const response=await biometricEnrollmentApi(request({action:'remote',method:'face',deviceId:4,kind:'member',memberId:42,token:'b'.repeat(64)}),{id:8,role:'admin'},sql);
  assert.equal(response.status,200);assert.equal((await response.json()).method,'face');
 });
+
+test('a linked Face user remains enrolled even with zero fingerprint templates',async()=>{
+ const response=await biometricEnrollmentApi(new Request('https://app.test/api/biometric-enrollment?memberId=42&locationId=3'),{id:8,role:'admin'},async parts=>{
+  if(parts.join('?').includes('biometric_vault_jobs'))return [{device_id:4,operation:'backup',state:'complete',fingerprint_count:0,enrollment_method:null,face_attendance_seen:true,pending:false}];
+  return [{id:4,linked_pin:'ME-TEST-42'}];
+ });
+ assert.equal((await response.json()).devices[0].linked_pin,'ME-TEST-42');
+});
