@@ -31,7 +31,7 @@ export function remoteEnrollmentStore(db,serial){
   },
   dispatchFace(job){
    const row=validateRemoteJob(job);if(row.method!=='face')throw Error('Face continuation method changed');
-   const sent=db.prepare("UPDATE remote_enrollment_commands SET face_command_sent_at=? WHERE id=? AND serial=? AND pin=? AND method='face' AND sent_at IS NOT NULL AND face_setup_code=0 AND face_command_sent_at IS NULL AND return_code IS NULL AND expires_at>?").run(Date.now(),row.id,serial,row.pin,Date.now());
+   const sent=db.prepare("UPDATE remote_enrollment_commands SET face_command_sent_at=?,expires_at=? WHERE id=? AND serial=? AND pin=? AND method='face' AND sent_at IS NOT NULL AND face_setup_code=0 AND face_command_sent_at IS NULL AND return_code IS NULL AND expires_at>?").run(Date.now(),Date.parse(row.expiresAt),row.id,serial,row.pin,Date.now());
    if(sent.changes!==1)return null;
    return `C:${row.id}:ENROLL_BIO TYPE=9\tPIN=${row.pin}\tCardNo=\tRETRY=3\tOVERWRITE=0\tMODE=1\n`;
   },
@@ -53,6 +53,7 @@ export function remoteEnrollmentStore(db,serial){
   results(){
    this.candidate();return db.prepare("SELECT id,return_code AS returnCode,method FROM remote_enrollment_commands WHERE serial=? AND return_code IS NOT NULL AND result_synced=0 AND (return_code<>0 OR method='fingerprint' OR face_seen_at IS NOT NULL AND face_setup_code=0) ORDER BY id LIMIT 20").all(serial).map(({method,...row})=>({...row,...(method==='face'&&row.returnCode===0?{faceCaptured:true}:{})}));
   },
-  confirm(rows){const update=db.prepare('UPDATE remote_enrollment_commands SET result_synced=1 WHERE id=? AND serial=? AND return_code=?');for(const row of rows)update.run(row.id,serial,row.returnCode);}
+  confirm(rows){const update=db.prepare('UPDATE remote_enrollment_commands SET result_synced=1 WHERE id=? AND serial=? AND return_code=?');for(const row of rows)update.run(row.id,serial,row.returnCode);},
+  diagnostics(){return db.prepare('SELECT id,method,sent_at AS setupSentAt,face_setup_code AS setupReturnCode,face_command_sent_at AS faceCommandSentAt,expires_at AS expiresAt,return_code AS returnCode,face_seen_at IS NOT NULL AS faceUploadSeen,result_synced AS resultSynced FROM remote_enrollment_commands WHERE serial=? ORDER BY id DESC LIMIT 5').all(serial);}
  };
 }

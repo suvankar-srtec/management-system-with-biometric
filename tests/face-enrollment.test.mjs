@@ -55,3 +55,13 @@ test('upload evidence exposes only valid credential metadata',()=>{
  assert.deepEqual(biometricUploadEvidence(Buffer.from('Pin=BAD Type=9 Valid=1')),[]);
  assert.deepEqual(biometricUploadEvidence('invalid'),[]);
 });
+
+test('Face capture uses the renewed deadline from camera-stage authorization',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  const first=job(),s=remoteEnrollmentStore(db,'TEST');s.receive([first]);s.dispatch(first);s.acknowledge(1900000021,0,'DATA');
+  const renewed={...first,expiresAt:new Date(Date.now()+120000).toISOString()};
+  assert.ok(s.dispatchFace(renewed));
+  const report=s.diagnostics()[0];assert.equal(report.expiresAt,Date.parse(renewed.expiresAt));assert.ok(report.faceCommandSentAt);assert.equal(report.setupReturnCode,0);
+  assert.equal(JSON.stringify(report).includes(first.pin),false);
+ }finally{db.close();}
+});

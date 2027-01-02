@@ -56,3 +56,12 @@ test('Face continuation rechecks the exact active claimed ticket, device and org
  }
  await assert.rejects(continueFaceEnrollment(()=>{throw Error('Must not query');},{id:7},1),/Invalid enrollment continuation/);
 });
+
+test('expired failure results may be recorded but can never verify a ticket',async()=>{
+ let calls=0;
+ await syncRemoteEnrollments(async(parts)=>{
+  if(++calls===1){const query=parts.join('?');assert.match(query,/r.code<>0 OR j.expires_at>now\(\) AND t.expires_at>now\(\)/);assert.match(query,/f.return_code=0/);assert.match(query,/r.code=0 AND r.face_captured/);assert.match(query,/j.device_id=/);}
+  return [];
+ },{id:7},[{id:job.id,returnCode:-999}]);
+ assert.equal(calls,2);
+});

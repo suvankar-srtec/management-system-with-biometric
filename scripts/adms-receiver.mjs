@@ -174,7 +174,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
   } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
  });
  server.deviceCapabilities=()=>capabilities;
- server.capabilityInspection=()=>({serial,lastContact,capabilities,lastHandshake,infoRequested:infoProbe.sent,infoReturnCode:infoProbe.returnCode});
+ server.capabilityInspection=()=>({serial,lastContact,capabilities,lastHandshake,infoRequested:infoProbe.sent,infoReturnCode:infoProbe.returnCode,recentEnrollments:cloud.enrollmentStatus()});
  server.receiverStatus=()=>({cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),biometricInbox:biometricInbox.status(),lastContact,lastCommandPoll,lastUploadTable,commandsEnabled:allowDeviceCommands,transportBusy:!!admsTransport?.observing(),punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count});
  server.wakeRestoration=()=>{void cloud.sync();void lifecycle.sync();};
  server.cancelDeviceWork=()=>admsTransport?.cancel();
