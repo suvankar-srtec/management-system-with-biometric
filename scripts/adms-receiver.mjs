@@ -81,7 +81,12 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     if(admsTransport?.observing())return send(200,admsTransport.next()||'OK');
     if(!allowDeviceCommands)return send(200,'OK');
     const command=(await cloud.nextEnrollmentCommand())||cloud.nextNameCommand()||probe?.next();
-    if(command){operationalCommandSent=true;return send(200,command);}
+    if(command){
+     operationalCommandSent=true;
+     const enrollment=/C:(\d+):(ENROLL_BIO|ENROLL_FP)\b/.exec(command);
+     if(enrollment)console.info('ADMS enrollment command sent',{serial,id:Number(enrollment[1]),command:enrollment[2],...(enrollment[2]==='ENROLL_BIO'?{biometricType:9}:{})});
+     return send(200,command);
+    }
     // One read-only firmware INFO request per receiver startup when passive
     // capability reports are absent. Never interrupt an active transport job.
     if(!infoProbe.sent&&!operationalCommandSent&&typeof capabilities?.methods?.face!=='boolean'){
@@ -111,7 +116,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     if(!Number.isInteger(id)||id<1||id>2147483647||Math.abs(code)>1000000000)return send(400,'Invalid command result');
     if(admsTransport?.acknowledge(id,code,result.get('CMD')))console.info('ADMS cloud command result',{id,code});
     else if(probe?.acknowledge(id,code,result.get('CMD')))console.info('ADMS enrollment probe result',{id,code});
-    else if(cloud.acknowledgeEnrollmentCommand(id,code,result.get('CMD'))){console.info('ADMS remote enrollment result',{id,code});void cloud.sync();}
+    else if(cloud.acknowledgeEnrollmentCommand(id,code,result.get('CMD'))){console.info('ADMS remote enrollment result',{serial,id,code,command:result.get('CMD')});void cloud.sync();}
     else if(cloud.acknowledgeNameCommand(id,code)){console.info('ADMS name update acknowledged',{id,code});void cloud.sync();}
     else if(admsTransport)console.info('ADMS unrecognized command result',{id,code,command:/^[A-Z_ ]{1,32}$/.test(result.get('CMD')||'')?result.get('CMD'):'UNKNOWN'});
     }

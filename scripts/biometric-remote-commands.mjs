@@ -19,7 +19,7 @@ export function remoteEnrollmentStore(db,serial){
    const row=validateRemoteJob(job),method=row.method||'fingerprint',setupId=method==='face'?1900000000+(row.id%100000000):null;
    const saved=db.prepare('UPDATE remote_enrollment_commands SET sent_at=?,expires_at=?,face_setup_id=? WHERE id=? AND serial=? AND pin=? AND method=? AND sent_at IS NULL AND return_code IS NULL').run(Date.now(),Date.parse(row.expiresAt),setupId,row.id,serial,row.pin,method);
    if(saved.changes!==1)return null;
-   if(method==='face')return `C:${setupId}:DATA UPDATE USERINFO PIN=${row.pin}\tName=${row.pin}\tPri=0\nC:${row.id}:ENROLL_BIO type=9\tno=0\tpin=${row.pin}\tcardno=\tretry=3\toverwrite=0\tmode=1\n`;
+   if(method==='face')return `C:${setupId}:DATA UPDATE USERINFO PIN=${row.pin}\tName=${row.pin}\tPri=0\nC:${row.id}:ENROLL_BIO TYPE=9\tNO=0\tPIN=${row.pin}\tCardNo=\tRETRY=3\tOVERWRITE=0\tMODE=1\n`;
    return `C:${row.id}:ENROLL_FP PIN=${row.pin}\tFID=1\tRETRY=1\tOVERWRITE=2\n`;
   },
   decline(id){db.prepare('UPDATE remote_enrollment_commands SET return_code=-998,result_synced=1 WHERE id=? AND serial=? AND sent_at IS NULL').run(id,serial);},

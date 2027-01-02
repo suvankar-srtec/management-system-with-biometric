@@ -122,7 +122,7 @@ test('face camera trigger reaches the reader and requires fresh face evidence be
   let command='';const until=Date.now()+3000;
   while(Date.now()<until){command=await(await fetch(base+'/iclock/getrequest?SN=FACE-TEST')).text();if(command.includes('ENROLL_BIO'))break;await new Promise(resolve=>setTimeout(resolve,25));}
   assert.match(command,/DATA UPDATE USERINFO PIN=ME-TEST-21/);
-  assert.match(command,/ENROLL_BIO type=9\tno=0\tpin=ME-TEST-21/);
+  assert.match(command,/ENROLL_BIO TYPE=9\tNO=0\tPIN=ME-TEST-21/);
   assert.equal(await(await fetch(base+'/iclock/getrequest?SN=FACE-TEST')).text(),'OK');
   await fetch(base+'/iclock/devicecmd?SN=FACE-TEST',{method:'POST',body:'ID=1900000021&Return=0&CMD=DATA'});
   await fetch(base+'/iclock/devicecmd?SN=FACE-TEST',{method:'POST',body:'ID=1000000021&Return=0&CMD=ENROLL_BIO'});

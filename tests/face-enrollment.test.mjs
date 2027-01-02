@@ -8,7 +8,7 @@ const job=()=>({id:1000000021,pin:'ME-TEST-21',method:'face',expiresAt:new Date(
 test('face registration requires profile acknowledgement, face acknowledgement and fresh face upload',()=>{
  const db=new DatabaseSync(':memory:');try{
   const j=job(),s=remoteEnrollmentStore(db,'TEST');s.receive([j]);
-  assert.match(s.dispatch(j),/DATA UPDATE USERINFO.*\nC:1000000021:ENROLL_BIO type=9\tno=0\tpin=ME-TEST-21\tcardno=\tretry=3\toverwrite=0\tmode=1\n/);
+  assert.match(s.dispatch(j),/DATA UPDATE USERINFO.*\nC:1000000021:ENROLL_BIO TYPE=9\tNO=0\tPIN=ME-TEST-21\tCardNo=\tRETRY=3\tOVERWRITE=0\tMODE=1\n/);
   assert.equal(s.dispatch(j),null);
   assert.equal(s.acknowledge(j.id,0,'ENROLL_FP'),false);
   assert.equal(remoteEnrollmentStore(db,'OTHER').acknowledge(j.id,0,'ENROLL_BIO'),false);
@@ -34,4 +34,18 @@ test('upload evidence exposes only valid credential metadata',()=>{
  assert.deepEqual(biometricUploadEvidence(payload),[{pin:'ME-TEST-21',type:9}]);
  assert.deepEqual(biometricUploadEvidence(Buffer.from('Pin=BAD Type=9 Valid=1')),[]);
  assert.deepEqual(biometricUploadEvidence('invalid'),[]);
+});
+
+test('case-sensitive firmware receives a Face selector, never the fingerprint default',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  const j=job(),store=remoteEnrollmentStore(db,'CASETEST');store.receive([j]);
+  const wire=store.dispatch(j).split('\n').find(line=>line.includes(':ENROLL_BIO '));
+  const fields=Object.fromEntries(wire.slice(wire.indexOf('ENROLL_BIO ')+11).split('\t').map(field=>{const index=field.indexOf('=');return [field.slice(0,index),field.slice(index+1)];}));
+  // Match a case-sensitive device parser: a missing TYPE can select its default.
+  assert.equal(fields.TYPE,'9');assert.equal(fields.PIN,j.pin);assert.equal(fields.RETRY,'3');assert.equal(fields.OVERWRITE,'0');assert.equal(fields.MODE,'1');
+  assert.equal(Object.hasOwn(fields,'type'),false);
+  assert.equal(store.acknowledge(j.id,0,'ENROLL_FP'),false);
+  assert.equal(store.observeUpload([{pin:j.pin,type:1}]),false);
+  assert.deepEqual(store.results(),[]);
+ }finally{db.close();}
 });
