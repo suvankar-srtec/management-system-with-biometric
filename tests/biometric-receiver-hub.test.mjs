@@ -67,3 +67,18 @@ test('capability inspection is local-only and returns only the selected configur
   assert.deepEqual(await response.json(),{readOnly:true,serial:'CAP',capabilities:null,infoRequested:false,infoReturnCode:null});
  }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
 });
+
+test('Face profile endpoint rejects browser requests, invalid types and cross-reader changes',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'face-profile-hub-')),calls=[];
+ const server=createReceiverHub({primarySerial:'CAP',primaryDatabasePath:join(directory,'test.sqlite'),configDirectory:directory,createDeviceReceiver:()=>{const reader=new EventEmitter();reader.setFaceEnrollmentType=type=>{calls.push(type);return {serial:'CAP',faceEnrollmentType:type,appliesToNewRequests:true};};return reader;}});
+ try{
+  server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port+'/face-enrollment-profile?SN=';
+  const post=(serial,value,extra={})=>fetch(base+serial,{method:'POST',headers:{'Content-Type':'application/json',...extra},body:JSON.stringify(value)});
+  assert.equal((await post('CAP',{type:2},{Origin:'https://enacsys.in'})).status,403);
+  assert.equal((await post('UNKNOWN',{type:2})).status,404);
+  for(const type of [1,0,3,'2',null])assert.equal((await post('CAP',{type})).status,400);
+  assert.equal((await post('CAP',{type:2,command:'anything'})).status,400);
+  const response=await post('CAP',{type:2});assert.equal(response.status,200);assert.equal((await response.json()).faceEnrollmentType,2);
+  assert.deepEqual(calls,[2]);
+ }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
+});

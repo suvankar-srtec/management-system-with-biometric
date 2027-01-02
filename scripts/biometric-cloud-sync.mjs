@@ -2,10 +2,10 @@ import {readConnectionFile} from './biometric-connection-file.mjs';
 import {nameCommandStore} from './biometric-name-commands.mjs';
 import {remoteEnrollmentStore} from './biometric-remote-commands.mjs';
 
-export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetch,deviceContact=()=>null,deviceCapabilities=()=>null}){
+export function startCloudSync(db,{configPath,serial,interval=15000,fetcher=fetch,deviceContact=()=>null,deviceCapabilities=()=>null,faceType=()=>9}){
  if(!db.prepare('PRAGMA table_info(punches)').all().some(row=>row.name==='cloud_synced_at'))db.exec('ALTER TABLE punches ADD COLUMN cloud_synced_at TEXT');
  const names=nameCommandStore(db,serial);
- const enrollments=remoteEnrollmentStore(db,serial);
+ const enrollments=remoteEnrollmentStore(db,serial,{faceType});
  let busy=false,rerun=false,stopped=false,lastSync=null,lastError=null,configured=false,latestConfig=null,claimBusy=false,lastEnrollmentPoll=0;
  async function sync(){
   if(stopped)return;if(busy){rerun=true;return;}busy=true;

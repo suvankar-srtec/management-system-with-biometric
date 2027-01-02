@@ -169,3 +169,17 @@ test('missing capabilities cause one read-only INFO probe and sanitized metadata
   assert.equal(JSON.stringify(report).includes('private'),false);
  }finally{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});}
 });
+
+test('reader profile changes require reported Face support and survive receiver restart',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'adms-face-profile-')),databasePath=join(directory,'attendance.sqlite');
+ let server=createReceiver({serial:'PROFILE',databasePath,allowDeviceCommands:false});
+ try{
+  assert.throws(()=>server.setFaceEnrollmentType(2),/FACE_SUPPORT_NOT_REPORTED/);
+  assert.throws(()=>server.setFaceEnrollmentType(1),/INVALID_FACE_TYPE/);
+  server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
+  await fetch(base+'/iclock/cdata?SN=PROFILE&table=options',{method:'POST',body:'FaceFunOn=1,FingerFunOn=1'});
+  assert.deepEqual(server.setFaceEnrollmentType(2),{serial:'PROFILE',faceEnrollmentType:2,appliesToNewRequests:true});
+  await new Promise(resolve=>server.close(resolve));server=createReceiver({serial:'PROFILE',databasePath,allowDeviceCommands:false});
+  assert.equal(server.capabilityInspection().faceEnrollmentType,2);
+ }finally{if(server.listening)await new Promise(resolve=>server.close(resolve));else server.emit('close');rmSync(directory,{recursive:true,force:true});}
+});

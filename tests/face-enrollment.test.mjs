@@ -65,3 +65,18 @@ test('Face capture uses the renewed deadline from camera-stage authorization',()
   assert.equal(JSON.stringify(report).includes(first.pin),false);
  }finally{db.close();}
 });
+
+test('legacy Face profile is per reader and each job stays bound to its selected capture type',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  let selected=2;
+  const j=job(),s=remoteEnrollmentStore(db,'LEGACY',{faceType:()=>selected}),other=remoteEnrollmentStore(db,'MODERN');
+  s.receive([j]);s.dispatch(j);s.acknowledge(1900000021,0,'DATA');selected=9;
+  assert.equal(s.dispatchFace(j),'C:1000000021:ENROLL_BIO TYPE=2\tPIN=ME-TEST-21\tCardNo=\tRETRY=3\tOVERWRITE=0\n');
+  assert.equal(s.diagnostics()[0].faceType,2);
+  assert.equal(s.observeUpload([{pin:j.pin,type:1},{pin:j.pin,type:9}]),false);
+  assert.equal(s.acknowledge(j.id,0,'ENROLL_FP'),false);
+  assert.equal(s.acknowledge(j.id,0,'ENROLL_BIO'),true);assert.deepEqual(s.results(),[]);
+  assert.equal(s.observeUpload([{pin:j.pin,type:2}]),true);assert.equal(s.results()[0].faceCaptured,true);
+  const modern={...j,id:j.id+1};other.receive([modern]);other.dispatch(modern);other.acknowledge(1900000022,0,'DATA');assert.match(other.dispatchFace(modern),/TYPE=9/);
+ }finally{db.close();}
+});

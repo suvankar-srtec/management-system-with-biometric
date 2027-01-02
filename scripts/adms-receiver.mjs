@@ -27,10 +27,12 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
  const biometricInbox=biometricUploadInbox(db,{serial,keyPath:databasePath+'.biometric-key'});
  db.exec('CREATE TABLE IF NOT EXISTS device_capabilities(serial TEXT PRIMARY KEY,report TEXT NOT NULL)');
  let capabilities=null;try{const saved=db.prepare('SELECT report FROM device_capabilities WHERE serial=?').get(serial);if(saved)capabilities=JSON.parse(saved.report);}catch{}
+ db.exec('CREATE TABLE IF NOT EXISTS reader_face_profiles(serial TEXT PRIMARY KEY,type INTEGER NOT NULL CHECK(type IN(2,9)))');
+ let faceEnrollmentType=db.prepare('SELECT type FROM reader_face_profiles WHERE serial=?').get(serial)?.type??9;
  let lastContact=null,lastCommandPoll=null,lastUploadTable=null,lastHandshake=null;
  const infoProbe={id:randomInt(1800000000,1900000000),sent:false,returnCode:null};
  let operationalCommandSent=false;
- const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval,deviceContact:()=>lastContact,deviceCapabilities:()=>capabilities});
+ const cloud=startCloudSync(db,{serial,configPath,fetcher:cloudFetcher,interval:cloudInterval,deviceContact:()=>lastContact,deviceCapabilities:()=>capabilities,faceType:()=>faceEnrollmentType});
  const saveCapabilities=report=>{
   if(!report)return;
   const merged=mergeDeviceCapabilities(capabilities,report);
@@ -86,7 +88,7 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
     if(command){
      operationalCommandSent=true;
      const enrollment=/C:(\d+):(ENROLL_BIO|ENROLL_FP)\b/.exec(command);
-     if(enrollment)console.info('ADMS enrollment command sent',{serial,id:Number(enrollment[1]),command:enrollment[2],...(enrollment[2]==='ENROLL_BIO'?{biometricType:9}:{})});
+     if(enrollment)console.info('ADMS enrollment command sent',{serial,id:Number(enrollment[1]),command:enrollment[2],...(enrollment[2]==='ENROLL_BIO'?{biometricType:Number(/\bTYPE=(2|9)\b/.exec(command)?.[1])}:{})});
      else if(/DATA UPDATE USERINFO/.test(command))console.info('ADMS user preparation sent',{serial,commandId:Number(/^C:(\d+):/.exec(command)?.[1])});
      return send(200,command);
     }
@@ -174,7 +176,14 @@ export function createReceiver({serial, databasePath,configPath=resolve('data/bi
   } catch(error){console.error('ADMS request failed',error instanceof Error?error.message:'Unknown error');if(!res.headersSent)send(503,'Not stored; retry later');else res.end();}
  });
  server.deviceCapabilities=()=>capabilities;
- server.capabilityInspection=()=>({serial,lastContact,capabilities,lastHandshake,infoRequested:infoProbe.sent,infoReturnCode:infoProbe.returnCode,recentEnrollments:cloud.enrollmentStatus()});
+ server.capabilityInspection=()=>({serial,lastContact,capabilities,lastHandshake,faceEnrollmentType,infoRequested:infoProbe.sent,infoReturnCode:infoProbe.returnCode,recentEnrollments:cloud.enrollmentStatus()});
+ server.setFaceEnrollmentType=type=>{
+  if(![2,9].includes(type))throw Error('INVALID_FACE_TYPE');
+  if(capabilities?.methods?.face!==true)throw Error('FACE_SUPPORT_NOT_REPORTED');
+  db.prepare('INSERT INTO reader_face_profiles(serial,type) VALUES(?,?) ON CONFLICT(serial) DO UPDATE SET type=excluded.type').run(serial,type);
+  faceEnrollmentType=type;
+  return {serial,faceEnrollmentType,appliesToNewRequests:true};
+ };
  server.receiverStatus=()=>({cloudSync:cloud.status(),fingerprintLifecycle:lifecycle.status(),biometricInbox:biometricInbox.status(),lastContact,lastCommandPoll,lastUploadTable,commandsEnabled:allowDeviceCommands,transportBusy:!!admsTransport?.observing(),punches:db.prepare('SELECT COUNT(*) AS count FROM punches').get().count});
  server.wakeRestoration=()=>{void cloud.sync();void lifecycle.sync();};
  server.cancelDeviceWork=()=>admsTransport?.cancel();
